@@ -1,0 +1,16 @@
+/build/
+/upstream/
+/.mygo/
+/artifacts/
+*.exe
+/artifacts-test.log
+MYTide-music-client-ui/
+/.env
+/.env.*
+!.env.example
+*.log
+*.test
+/coverage.out
+/mygo_windows_*.syso
+/.DS_Store
+Thumbs.db

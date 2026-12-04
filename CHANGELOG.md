@@ -1,0 +1,65 @@
+# MYTide changes
+
+## Open-source preparation
+
+- Use public/icon.png for executable resources, taskbar, tray and in-app branding.
+- Build Windows packages with the pinned MyGo tool; use mygo.json so Node.js is unnecessary.
+- Rewrite the README for users and contributors, add design previews and upstream acknowledgements.
+- Remove the obsolete test that expected all web sign-in to be rejected; cookie handling remains covered.
+
+## Immersive controls and unified playback queue
+
+- Long duration labels reserve their full width and stay on one line in all player-bar sizes.
+- Immersive lyrics, stage, comments and stage effects use labeled icon buttons in the top strip.
+  The strip fades out after three idle seconds or when the pointer leaves, and wakes on movement.
+- Removed the standalone queue and cover-wall pages. All queue controls use the floating drawer,
+  with Pending for upcoming tracks and Recommended for the former cover-wall selection.
+- Preserved drag-to-close, keyboard pane shortcuts, queue selection, and reduced-motion behavior.
+
+## App menu in the account card
+
+- Moved Plugins and Settings into an upward-opening menu on the card's left.
+  The source sidebar now contains only its music navigation and playlists.
+- The app menu remains available while signed out, loading an account, using
+  local music, or collapsing the sidebar. Escape dismisses it.
+- The red sign-out action remains separate on the right with confirmation;
+  Settings continues to open inside the main window.
+
+## Account card and embedded settings
+
+- Removed the account popover. Signed-in accounts have a fixed red sign-out
+  button; clicking the account itself opens its page when the source provides one.
+- Sign-out from the account card or plugin management requires confirmation.
+  Cancel/Escape preserves the session; stale account confirmations are dismissed.
+- Removed the separate settings window and its refresh/title/lifecycle hooks.
+  Settings menu actions and Ctrl+, now route to settings inside the main window.
+- Confirmation, cancellation, account replacement and settings-route regression tests added.
+
+## Windows player bar and navigation fix
+
+- Player layout now uses available pill width: full at 720 DIPs or above,
+  narrow at 480–719 DIPs, compact/mobile shape below 480 DIPs.
+- Full layout keeps transport above a centered progress row; narrow and
+  compact shapes place progress across the bottom and progressively hide tools.
+- Stable keyed controls animate position, size and visibility over 240 ms;
+  reduced-motion preference skips these transitions. Resizing preserves playback.
+- Minimum window width is 720 DIPs, allowing the compact shape on Windows.
+- Sidebar follows plugin navigation and capabilities without injected Explore
+  and Library pages. Added missing translations from the window-shell changes.
+- Plugin web sign-in remains a separate authentication window; the main UI is native.
+
+## 0.1.1 — Windows preview
+
+- Plugin home: real song recommendations in a yellow hero with cover stack,
+  orange shuffle action and clickable song picks.
+- Recent listening: cover tiles that start a song in the visible queue.
+- Now Playing: geometric cover-tinted background, rounded artwork, larger
+  primary transport, persistent tabs, queue shortcut and compact layout.
+- Settings: rounded surface groups, larger navigation targets and warm theme.
+- A real JavaScript plugin integration test now covers search, stream URL
+  resolution, MP3 decoding, playback readiness and seeking.
+- Added compact-player interaction checks and native screen captures at
+  1280×860 and 880×580. Audio tests are muted.
+
+This remains a development preview. Long-duration playback, audio-device
+changes, sleep/resume and external plugin accounts have not been certified.

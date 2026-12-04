@@ -1,0 +1,141 @@
+<p align="center">
+  <img src="public/icon.png" width="112" height="112" alt="MYTide 图标" />
+</p>
+
+<h1 align="center">MYTide</h1>
+
+<p align="center">让音乐成为自己的潮汐。</p>
+<p align="center">原生界面 · 插件式音乐源 · 沉浸播放</p>
+
+MYTide 是一款基于 [MyGo](https://github.com/egoist/mygo) 与
+[mygo-music](https://github.com/egoist/mygo-music) 构建的开源音乐客户端。
+它保留 mygo-music 的插件生态与播放能力，以新的原生界面呈现音乐、歌词和播放队列。
+
+**当前为 Windows 开发预览版。** 开发顺序是先完善 Windows 的体验与稳定性，再推进 Android；目前尚无可用的 Android 安装包。
+
+[使用与构建](#开始使用) · [界面预览](#界面预览) · [参与开发](CONTRIBUTING.md) · [反馈问题](https://github.com/WEP-56/MYTide/issues) · [发布页面](https://github.com/WEP-56/MYTide/releases)
+
+## 主要功能
+
+- **原生音乐界面**：使用 Go 与 MyGo UI 绘制，支持浅色、深色和跟随系统主题，以及中英文界面。
+- **插件式音乐源**：延续 mygo-music 插件协议，支持社区发现、从 GitHub、ZIP 或本地文件夹安装插件，以及插件设置和更新。
+- **本地音乐**：扫描音乐文件夹，读取曲目信息、封面与歌词，支持搜索、收藏和歌单。
+- **沉浸播放**：封面、滚动歌词与律动视图，顶部图标栏随操作显隐。评论等能力按音乐源支持情况显示。
+- **自适应播放栏**：根据可用空间在完整、窄版和紧凑布局之间平滑切换。
+- **统一播放队列**：浮动菜单提供「待播」与「推荐」分栏；推荐沿用原选歌视图中的曲目集合。
+- **日常播放能力**：随机与循环、进度跳转、音量、缓存、会话恢复和 Windows 托盘控制。
+
+MYTide 本身不提供音乐内容。在线内容、账号登录及可用功能由所安装的插件和对应服务决定，部分服务需要自己的账号。
+
+## 界面预览
+
+以下图片展示 MYTide 的界面设计，原生客户端正在持续完善，实际版本可能有所不同。
+
+### Windows
+
+| 浅色界面 | 深色界面 |
+| --- | --- |
+| ![Windows 浅色界面设计](public/windows-main-light.png) | ![Windows 深色界面设计](public/windows-main-night.png) |
+
+![Windows 沉浸播放设计](public/windows.png)
+
+<details>
+<summary>Android 设计预览（尚未实现）</summary>
+
+<p>Android 将在 Windows 稳定后开始适配。以下为设计稿，不代表已发布的 Android 客户端。</p>
+<p align="center">
+  <img src="public/Android-main-light.png" width="30%" alt="Android 浅色首页设计" />
+  <img src="public/Android-main-night.png" width="30%" alt="Android 深色首页设计" />
+  <img src="public/Android.png" width="30%" alt="Android 沉浸播放设计" />
+</p>
+
+</details>
+
+## 开始使用
+
+### Windows
+
+当前主要在 Windows x64 上开发和验证。发布包会在 [Releases](https://github.com/WEP-56/MYTide/releases) 提供；如尚无可用发布包，请按下方步骤从源码构建。
+
+1. 启动 `MYTide.exe`，添加本地音乐文件夹，或选择「探索音乐插件」。
+2. 安装并配置音乐源，需要登录的服务请按插件提示完成登录。
+3. 左侧导航随音乐源提供的功能变化。账号卡左侧菜单可进入「插件」与「设置」。
+4. 点击底部封面进入沉浸播放，点击队列图标打开浮动播放队列。
+
+关闭主窗口后，程序继续驻留托盘；需要完全退出时，使用托盘菜单中的退出项。
+
+| 快捷键 | 操作 |
+| --- | --- |
+| `Ctrl + K` | 聚焦搜索 |
+| `Space` | 播放 / 暂停（输入框外） |
+| `Ctrl + ,` | 打开设置 |
+| `Esc` | 收起队列或退出沉浸播放 |
+
+应用主界面使用原生 UI，不依赖 WebView 渲染。**部分插件的网页登录会打开独立的 WebView 登录窗口**，在 Windows 上需要 WebView2 Runtime；具体登录方式取决于插件。
+
+### 从源码构建
+
+准备 Git、PowerShell 和 **Go 1.27.3 或更新版本**（以 [go.mod](go.mod) 为准）。无需安装 Node.js、Bun 或 C 编译器。
+
+```powershell
+git clone https://github.com/WEP-56/MYTide.git
+cd MYTide
+go mod download
+./scripts/build-windows.ps1
+./build/windows-amd64/MYTide.exe
+```
+
+构建脚本调用项目锁定版本的 MyGo 工具，将 `public/icon.png`、版本信息和 Windows DPI 清单写入可执行文件。资源管理器、快捷方式与任务栏会使用应用图标；托盘和应用内标志复用同一 PNG。
+
+开发时可直接运行：
+
+```powershell
+go run .
+```
+
+`go run` 适合快速调试；要验证可执行文件图标和打包信息，请使用构建脚本。
+
+## 开发与插件
+
+```powershell
+go test ./internal/... -timeout 120s
+go vet ./...
+```
+
+主要代码位于 `internal/`：
+
+| 目录 | 内容 |
+| --- | --- |
+| `internal/app` | 原生界面、窗口、设置和应用状态 |
+| `internal/player` | 音频播放、解码、队列与缓存接口 |
+| `internal/plugin` | 插件运行时、协议、安装与权限 |
+| `internal/local` | 本地曲库扫描与元数据 |
+| `internal/music` | 音乐源接口与公共数据模型 |
+| `internal/lyrics`、`internal/speech` | 歌词处理与可选字幕能力 |
+| `internal/i18n` | 界面翻译 |
+| `examples/demo-plugin` | 插件示例 |
+| `public` | 统一应用图标和界面设计预览 |
+
+插件开发可从 [示例插件](examples/demo-plugin) 与 [mygo-music](https://github.com/egoist/mygo-music) 的插件文档开始。当前插件最低版本检查使用继承的 mygo-music **0.1.26** 协议基线，与 MYTide 自身版本独立；这不意味着所有社区插件都已经验证。
+
+欢迎通过 Issue 反馈问题、讨论设计，或提交 Pull Request。开发约定与验证方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 开发方向
+
+- 持续完善 Windows 的布局、交互、播放稳定性和插件兼容性。
+- 补充多 DPI、睡眠唤醒、音频设备切换与长时间播放验证。
+- Windows 稳定后，推进 Android 原生界面、后台播放与系统媒体控制。
+
+当前仍是开发预览，尚不承诺正式版稳定性。MYTide 的应用自动更新暂未接入；插件更新功能独立保留。
+
+## 致谢
+
+- **[MyGo](https://github.com/egoist/mygo)** — 为项目提供 Go 原生 UI、窗口与桌面平台能力。
+- **[mygo-music](https://github.com/egoist/mygo-music)** — 本项目的音乐客户端基础，提供播放逻辑、插件协议和丰富的插件生态。
+- 感谢 **[egoist](https://github.com/egoist)**、上游贡献者，以及每一位插件作者、测试者和反馈者。
+
+MYTide 是独立衍生项目，并非上述项目的官方发行版。
+
+## 许可证
+
+本项目采用 **GNU AGPL v3**，完整文本见 [LICENSE](LICENSE)。上游来源、第三方声明及 MyGo 的 MIT 许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

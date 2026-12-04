@@ -8,7 +8,7 @@
 2. 提交代码后推送同名 tag，例如 `git tag v0.2.0`、`git push origin v0.2.0`。
 3. `.github/workflows/release.yml` 校验 tag 与配置一致，构建 Windows x64 Setup、Android ARM64 和 x64 APK，验证 APK 签名及 16KB 对齐，全部成功后发布 Release 和 SHA256SUMS。
 
-0.x 和含后缀的版本标记为预发布。单个构建失败不会发布缺少平台的 Release；修复构建后可重跑工作流。手动触发也必须选择匹配版本的 tag。
+0.x 和含后缀的版本标记为预发布。单个构建失败不会发布缺少平台的 Release；修复构建后可重跑工作流。手动触发可使用 main 上修正后的工作流，在 tag 输入框填写已存在的版本 tag；各构建仍检出该 tag 的源码并校验版本，避免为了修复 CI 改写 tag。
 
 Windows 使用 `go.mod` 锁定的 MyGo。Android 使用 `android.mod` 和 `scripts/mygo-android-revision.txt` 固定的 MyGo 提交；CI 自动检出到 `upstream/mygo`。不要将其替换为不固定的 main，以免重新构建同一 tag 得到不同依赖。
 

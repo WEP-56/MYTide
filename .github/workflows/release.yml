@@ -4,12 +4,17 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -18,23 +23,28 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       android_revision: ${{ steps.version.outputs.android_revision }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - id: version
         name: Validate tag and package version
         shell: python
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           import json, os, pathlib, re
           version = json.loads(pathlib.Path('mygo.json').read_text())['version']
           if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?', version):
               raise SystemExit('Invalid package version')
-          if os.environ['GITHUB_REF'] != 'refs/tags/v' + version:
+          if os.environ['RELEASE_TAG'] != 'v' + version:
               raise SystemExit('Run on the tag matching mygo.json: v' + version)
           revision = pathlib.Path('scripts/mygo-android-revision.txt').read_text().strip()
           if not re.fullmatch(r'[0-9a-f]{40}', revision):
               raise SystemExit('Android MyGo must be pinned to a commit')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f'version={version}\nandroid_revision={revision}\n')
+              out.write(f'version={version}\nandroid_revision={revision}\ntag=v{version}\n')
 
   windows:
     needs: metadata
@@ -45,6 +55,8 @@ jobs:
       RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.tag }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -88,6 +100,8 @@ jobs:
       MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.tag }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: egoist/mygo
@@ -96,7 +110,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: android.mod
+          go-version-file: go.mod
           cache-dependency-path: android.sum
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -154,6 +168,8 @@ jobs:
       RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.tag }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*

@@ -9,12 +9,12 @@
 - 模拟器构建：`./scripts/build-android.ps1 -Architecture amd64`。
 - ARM64 构建：`./scripts/build-android.ps1 -Architecture arm64`。
 - 加 `-Install` 会安装并启动到默认设备 `127.0.0.1:5555`。
-- 目前为调试密钥签名的开发包，尚非正式发行版。
+- 本地脚本默认使用调试密钥；GitHub Release APK 使用固定发布密钥，仍为开发预览。
 
 ## 已处理
 
 - 插件网页登录闪退：桌面的 NewEphemeralSession 在 Android 后端不受支持，NewWindow 触发 panic。Android 改用 internal/androidsignin 的 Kotlin 桥接；登录 Activity 非导出、独立进程、独立 WebView 数据目录，登录前后清理其 Cookie 和网页存储，不改其他 WebView 的 Cookie。插件要求的 Cookie 全部非空后才返回成功。系统返回、超时和加载失败不再创建不支持的桌面会话。用户已确认实际插件登录成功。
-- 隔离网页登录需要 Android 9 / API 28；Android 8 暂时返回登录错误。最低系统支持仍需统一决策。
+- 隔离网页登录需要 Android 9 / API 28；发布配置已将最低系统版本设为 API 28。
 - Android 退到后台时立即保存播放会话与音量，不只依赖退出事件和 30 秒定时保存。
 - 下载完成后通过 Dialog.SaveCopy 打开 Android 系统文件保存器；不再把内部临时文件当作已下载到用户目录。取消不提示成功，导出结束清理暂存目录。
 - Android 登录桥接通过构建标签隔离；Windows 编译不依赖移动 Native API。

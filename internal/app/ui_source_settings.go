@@ -78,7 +78,18 @@ func (a *app) typedSourceSetting(c *ui.Context, lib *library, st music.Setting, 
 				}
 				names = append([]string{chosen}, names...)
 			}
-			if ui.Select(c.Key("value"), &chosen, names).AlignSelf(ui.Start).MaxWidthPercent(100).Label(st.Label).Disabled(draft.saving).Changed() {
+			if mobileShell {
+				if pillButton(c.Key("value"), iconDown, chosen, p.card2, p.text).Height(40).Disabled(draft.saving).Clicked() {
+					a.mobileChoose(st.Label, names, chosen, func(value string) {
+						for _, option := range st.Options {
+							if option.Label == value {
+								draft.value = option.Value
+								a.keepTypedSetting(lib, st.Key, draft)
+							}
+						}
+					})
+				}
+			} else if ui.Select(c.Key("value"), &chosen, names).AlignSelf(ui.Start).MaxWidthPercent(100).Label(st.Label).Disabled(draft.saving).Changed() {
 				for _, option := range st.Options {
 					if chosen == option.Label {
 						draft.value = option.Value

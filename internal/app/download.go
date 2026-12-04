@@ -50,16 +50,13 @@ func (a *app) download(tr music.Track) {
 			a.post(func() { a.actionFailed(lib, err, T("Couldn't download this song")) })
 			return
 		}
-		path := saveSongAs(a, songFileName(&tr, song.Type))
-		if path == "" {
-			song.Close()
-			return
-		}
-		a.post(func() { a.toast = T("Downloading…") })
-		err = song.SaveTo(path)
+		saved, err := a.saveDownload(song, songFileName(&tr, song.Type))
 		a.post(func() {
 			if err != nil {
 				a.actionFailed(lib, err, T("Couldn't download this song"))
+				return
+			}
+			if !saved {
 				return
 			}
 			a.toast = Tf("Downloaded %s", tr.Name)

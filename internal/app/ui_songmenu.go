@@ -14,6 +14,13 @@ var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.Te
 // songMenu is three dots that open the menu of tr.
 func (a *app) songMenu(c *ui.Context, tr *music.Track, size float32, color ui.Color) ui.Element {
 	b := iconButton(c, iconMore, size, color, T("More"))
+	if mobileShell {
+		b.Size(44, 44)
+		if b.Clicked() {
+			a.mobileOpenSong("song", tr)
+		}
+		return b
+	}
 	b.Menu(a.songItems(tr, ""))
 	return b
 }

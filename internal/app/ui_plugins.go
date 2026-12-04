@@ -122,7 +122,11 @@ func (a *app) pluginsPage(c *ui.Context) {
 	ui.Scroll(c.Key("plugins")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(0, 0, 18, 0).Children(func() {
+		header := ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(0, 0, 18, 0)
+		if mobileShell {
+			header.Wrap()
+		}
+		header.Children(func() {
 			ui.Text(c, T("Plugins")).FontSize(30).FontWeight(700).LetterSpacing(-0.6).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			tab := 0
 			if a.route.id == communityTab {
@@ -158,7 +162,11 @@ func (a *app) choosePluginsTab(community bool) {
 // with a button to install each, more loading as the page nears its end.
 func (a *app) communityPlugins(c *ui.Context, p palette) {
 	d := &a.community
-	ui.Row(c).Gap(16).AlignItems(ui.Center).Margin(0, 0, 18, 0).Children(func() {
+	intro := ui.Row(c).Gap(16).AlignItems(ui.Center).Margin(0, 0, 18, 0)
+	if mobileShell {
+		intro.Column().AlignItems(ui.Stretch)
+	}
+	intro.Children(func() {
 		ui.Text(c, T("Plugins made by others bring music from more places. Install only those you trust.")).
 			FontSize(13).TextColor(p.muted).LineHeight(1.45).Grow(1).Shrink(1).MinWidth(0)
 		a.communitySearch(c, p)
@@ -405,6 +413,9 @@ func (a *app) pluginFrame(c *ui.Context, p palette, lib *library, enabled bool, 
 	}
 	in := &a.installer
 	card := ui.Column(c).Radius(14).Background(p.bg)
+	if mobileShell {
+		card.Radius(24).Background(p.card)
+	}
 	marked := card.AnimateTo("marked", boolTo(in.marked == lib.id), ui.Animation{Duration: 240 * time.Millisecond})
 	card.Border(1, p.hairline.Mix(p.accent, marked)).
 		Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.03)).
@@ -417,13 +428,22 @@ func (a *app) pluginFrame(c *ui.Context, p palette, lib *library, enabled bool, 
 		ui.Row(c).Padding(14, 16).Gap(12).AlignItems(ui.Center).MinHeight(pluginTileSize + 28).Children(func() {
 			ui.Box(c).Shrink(0).Opacity(fade).Children(tile)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Opacity(fade).Children(about)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(controls)
+			if !mobileShell {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(controls)
+			}
 		})
+		if mobileShell {
+			ui.Row(c).Padding(0, 16, 14, 16).Gap(8).Wrap().AlignItems(ui.Center).Children(controls)
+		}
 		if body == nil {
 			return
 		}
 		ui.Box(c).Height(1).Background(p.hairline)
-		ui.Column(c).Padding(14, 16, 16, 16+pluginTileSize+12).Gap(14).Children(body)
+		content := ui.Column(c).Padding(14, 16, 16, 16+pluginTileSize+12).Gap(14)
+		if mobileShell {
+			content.Padding(14, 16, 16, 16)
+		}
+		content.Children(body)
 	})
 }
 

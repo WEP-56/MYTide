@@ -2,7 +2,7 @@
   "name": "MYTide",
   "identifier": "app.mytide.music",
   "slug": "mytide",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "icon": "public/icon.png",
   "publisher": "WEP-56",
   "license": "AGPL-3.0-only",
@@ -11,6 +11,10 @@
     "mytide"
   ],
   "windows": {},
+  "android": {
+    "minSdk": 28,
+    "v1Signing": true
+  },
   "linux": {
     "webview": false
   }

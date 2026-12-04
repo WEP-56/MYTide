@@ -1,0 +1,10 @@
+{
+ "mobile": {
+  "id": "mytidesignin",
+  "android": {
+   "sources": ["android/*.kt"],
+   "class": "MYTideSignInPlugin",
+   "application": ["<activity android:name=\"dev.mygo.MYTideSignInActivity\" android:exported=\"false\" android:process=\":signin\" android:windowSoftInputMode=\"adjustResize\" />"]
+  }
+ }
+}

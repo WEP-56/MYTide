@@ -11,7 +11,7 @@ MYTide 是一款基于 [MyGo](https://github.com/egoist/mygo) 与
 [mygo-music](https://github.com/egoist/mygo-music) 构建的开源音乐客户端。
 它保留 mygo-music 的插件生态与播放能力，以新的原生界面呈现音乐、歌词和播放队列。
 
-**当前为 Windows 开发预览版。** 开发顺序是先完善 Windows 的体验与稳定性，再推进 Android；目前尚无可用的 Android 安装包。
+**当前提供 Windows 与 Android 开发预览版。** 可从 Releases 下载 Windows x64 安装包与 Android ARM64 实机 APK；Android 正在进行真机兼容性打磨。
 
 [使用与构建](#开始使用) · [界面预览](#界面预览) · [参与开发](CONTRIBUTING.md) · [反馈问题](https://github.com/WEP-56/MYTide/issues) · [发布页面](https://github.com/WEP-56/MYTide/releases)
 
@@ -40,9 +40,9 @@ MYTide 本身不提供音乐内容。在线内容、账号登录及可用功能�
 ![Windows 沉浸播放设计](public/windows.png)
 
 <details>
-<summary>Android 设计预览（尚未实现）</summary>
+<summary>Android 设计预览</summary>
 
-<p>Android 将在 Windows 稳定后开始适配。以下为设计稿，不代表已发布的 Android 客户端。</p>
+<p>Android 已提供原生客户端。以下为早期设计预览，实际界面以发布包为准。</p>
 <p align="center">
   <img src="public/Android-main-light.png" width="30%" alt="Android 浅色首页设计" />
   <img src="public/Android-main-night.png" width="30%" alt="Android 深色首页设计" />
@@ -73,6 +73,12 @@ MYTide 本身不提供音乐内容。在线内容、账号登录及可用功能�
 
 应用主界面使用原生 UI，不依赖 WebView 渲染。**部分插件的网页登录会打开独立的 WebView 登录窗口**，在 Windows 上需要 WebView2 Runtime；具体登录方式取决于插件。
 
+### Android
+
+从 [Releases](https://github.com/WEP-56/MYTide/releases) 下载 `android-arm64.apk`，用于 Android 9 或更新的 ARM64 手机；`android-amd64.apk` 用于 x64 模拟器。安装音乐源插件后可测试歌词／律动首页、搜索、播放队列和媒体通知。左侧账号条的菜单进入设置，在「关于」查看实际版本并反馈问题。
+
+Android 本地文件夹扫描尚未适配，详见 [功能适配记录](docs/android-functionality.md)。发布 APK 使用固定密钥签名，后续可覆盖升级；此前的调试签名包可能需要卸载后安装。
+
 ### 从源码构建
 
 准备 Git、PowerShell 和 **Go 1.27.3 或更新版本**（以 [go.mod](go.mod) 为准）。无需安装 Node.js、Bun 或 C 编译器。
@@ -94,6 +100,16 @@ go run .
 ```
 
 `go run` 适合快速调试；要验证可执行文件图标和打包信息，请使用构建脚本。
+
+Android 还需要 JDK 17+、Android SDK 36 和 NDK 28.2。检出固定的 MyGo 版本后构建：
+
+```powershell
+git clone https://github.com/egoist/mygo.git upstream/mygo
+git -C upstream/mygo checkout (Get-Content scripts/mygo-android-revision.txt).Trim()
+./scripts/build-android.ps1 -Architecture arm64
+```
+
+Tag 构建与签名配置见 [发布流程](docs/releasing.md)。
 
 ## 开发与插件
 
@@ -124,7 +140,7 @@ go vet ./...
 
 - 持续完善 Windows 的布局、交互、播放稳定性和插件兼容性。
 - 补充多 DPI、睡眠唤醒、音频设备切换与长时间播放验证。
-- Windows 稳定后，推进 Android 原生界面、后台播放与系统媒体控制。
+- 持续打磨 Android 原生界面、后台播放与系统媒体控制的真机表现。
 
 当前仍是开发预览，尚不承诺正式版稳定性。MYTide 的应用自动更新暂未接入；插件更新功能独立保留。
 

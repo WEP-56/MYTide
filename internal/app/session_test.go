@@ -107,3 +107,50 @@ func TestRestoreSessionOfGoneSource(t *testing.T) {
 		t.Errorf("playing %+v of %d", cur, len(a.pl.Queue()))
 	}
 }
+
+// Lifecycle persistence must happen immediately, without waiting for the
+// periodic save or a quit callback that Android may never deliver.
+func TestBackgroundSavesPlaybackImmediately(t *testing.T) {
+	a := newTestApp()
+	tr := song("background", "Background checkpoint")
+	tr.Source = "fake"
+	a.pl.Cue([]music.Track{tr})
+	a.pl.Hold(42 * time.Second)
+	a.volume = 0.37
+	a.settings.path = t.TempDir() + "/settings.json"
+	path, err := sessionPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, readErr := os.ReadFile(path)
+	t.Cleanup(func() {
+		if readErr == nil {
+			os.WriteFile(path, before, 0600)
+		} else {
+			os.Remove(path)
+		}
+	})
+	a.saveBackgroundState()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got player.Session
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Position != 42000 || len(got.Queue) != 1 || got.Queue[0].ID != tr.ID {
+		t.Fatalf("bad checkpoint: %+v", got)
+	}
+	b, err = os.ReadFile(a.settings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settingsSaved settings
+	if err := json.Unmarshal(b, &settingsSaved); err != nil {
+		t.Fatal(err)
+	}
+	if settingsSaved.Volume != 0.37 {
+		t.Fatalf("volume not saved: %v", settingsSaved.Volume)
+	}
+}

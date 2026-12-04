@@ -513,6 +513,12 @@ func more(had, wants []string) bool {
 func (a *app) installMenu(c *ui.Context, p palette) {
 	in := &a.installer
 	add := iconButton(c.Key("install-plugin"), iconPlus, 16, p.muted, T("Install a Plugin"))
+	if mobileShell {
+		if add.Size(44, 44).Clicked() {
+			a.mobileOpen("install")
+		}
+		return
+	}
 	add.Menu(func(m *ui.Menu) {
 		if m.Item(T("From GitHub…")).Disabled(in.busy).Chosen() {
 			a.askForRepo()

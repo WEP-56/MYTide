@@ -45,6 +45,13 @@ type Player struct {
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
+	// BeforePlay obtains platform audio focus before local output starts.
+	// Nil on desktop. A refusal keeps the player paused.
+	BeforePlay func() bool
+	// MetadataChanged also runs when cover artwork finishes loading.
+	MetadataChanged func()
+	// StopAfterCurrent is the sleep timer's one-shot end-of-track stop.
+	StopAfterCurrent bool
 
 	queue   []music.Track
 	order   []int // the queue's indices in play order: shuffled or not
@@ -65,7 +72,7 @@ type Player struct {
 	track   *music.Track
 	out     *audio.Player
 	stream  stream
-	watch   *watched // stream, as out plays it
+	watch   *watched      // stream, as out plays it
 	info    *music.Stream // what the current track streams
 	fade    fader
 	gain    float64 // the current track's normalizing gain
@@ -146,6 +153,9 @@ func (p *Player) sync() {
 
 // announce shows the system the track, and its cover once loaded.
 func (p *Player) announce(t *music.Track, artwork []byte) {
+	if p.MetadataChanged != nil {
+		defer p.MetadataChanged()
+	}
 	state := mygo.PlaybackPaused
 	if p.playing {
 		state = mygo.PlaybackPlaying
@@ -163,9 +173,16 @@ func (p *Player) announce(t *music.Track, artwork []byte) {
 }
 
 func (p *Player) ended() {
+	if p.StopAfterCurrent {
+		p.StopAfterCurrent = false
+		p.playing = false
+		p.sync()
+		return
+	}
 	if p.repeat == RepeatOne {
 		p.out.Seek(0)
 		p.out.Play()
+		p.sync() // Reset the system media progress as the same track repeats.
 		return
 	}
 	if p.at+1 >= len(p.order) && p.feed != nil {
@@ -581,6 +598,9 @@ func (p *Player) Jump(i int) {
 
 // TogglePlay pauses, fading out, or plays, fading in.
 func (p *Player) TogglePlay() {
+	if !p.playing && (p.out != nil || p.loading) && p.BeforePlay != nil && !p.BeforePlay() {
+		return
+	}
 	if p.remote != nil && p.remote.started {
 		p.remoteToggle()
 		return
@@ -800,6 +820,9 @@ func (p *Player) record() {
 // loadSkipping loads the track at order[at], to play or not, from from,
 // skipping those that cannot play the way dir goes: skipped of them so far.
 func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duration) {
+	if play && p.BeforePlay != nil && !p.BeforePlay() {
+		play = false
+	}
 	t := p.queue[p.order[at]]
 	src := p.sourceOf(&t)
 	if was := p.remote; was != nil && was.started && p.playing && (src == nil || src.Info().ID != was.src.Info().ID) {

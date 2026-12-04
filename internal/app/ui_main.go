@@ -26,6 +26,10 @@ func (a *app) view(c *ui.Context) {
 	useAccent(&t, p)
 	t.Selection = p.accent.Alpha(0.3)
 	c.SetTheme(&t)
+	if mobileShell {
+		a.mobileView(c)
+		return
+	}
 
 	a.shortcuts(c)
 	c.OnShortcut(ui.Cmd, ui.KeyK, func() {
@@ -218,6 +222,11 @@ func (a *app) shortcuts(c *ui.Context) {
 // closes Now Playing over it, though it is the page open. A page of another
 // source makes that source the active one.
 func (a *app) open(r route) {
+	wasMobilePage := a.mobilePage
+	if mobileShell {
+		a.mobilePage, a.mobileNav = true, false
+		a.mobile.sheetOpen = false
+	}
 	a.manageMenuOpen = false
 	a.nowPlaying = false
 	if r.src == "" {
@@ -226,7 +235,11 @@ func (a *app) open(r route) {
 	if r == a.route {
 		return
 	}
-	a.history, a.forward = append(a.history, a.route), nil
+	if mobileShell && !wasMobilePage {
+		a.history, a.forward = nil, nil
+	} else {
+		a.history, a.forward = append(a.history, a.route), nil
+	}
 	a.show(r)
 }
 
@@ -241,6 +254,9 @@ func (a *app) show(r route) {
 		// Its source went away since: the active one's Home instead.
 		r = route{page: pageHome, src: a.library.id}
 		lib = a.library
+		if mobileShell {
+			a.mobileHomeReturn()
+		}
 	}
 	a.activate(lib)
 	a.route = r
@@ -417,14 +433,26 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	}
 }
 
-// clearSearch empties the field and forgets the search last shown, which
-// the sidebar goes back to; on its page, it goes Home.
+// clearSearch empties the field and returns to the platform's home surface.
 func (a *app) clearSearch() {
 	a.searched, a.query = route{}, ""
 	a.dismissSuggestions()
 	if a.route.page == pageSearch && !a.nowPlaying {
-		a.open(route{page: pageHome})
+		if mobileShell {
+			a.mobileHomeReturn()
+		} else {
+			a.open(route{page: pageHome})
+		}
 	}
+}
+
+// The phone's home is the listening surface; pageHome is plugin content.
+func (a *app) mobileHomeReturn() {
+	a.mobilePage, a.mobileNav, a.mobileSources = false, false, false
+	a.queueOpen, a.mobile.sheetOpen, a.manageMenuOpen = false, false, false
+	a.history, a.forward = nil, nil
+	a.nowPlaying = true
+	a.dismissSuggestions()
 }
 
 // playerBarHeight is the room reserved along the foot of the pages for the
@@ -436,6 +464,9 @@ const pageGap = 12
 
 // insets returns the room at the top and bottom of the rounded main surface.
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
+	if mobileShell {
+		return 8, 8
+	}
 	return 14, playerBarHeight
 }
 

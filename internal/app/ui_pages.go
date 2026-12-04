@@ -13,12 +13,14 @@ import (
 	"mygo-music/internal/player"
 )
 
-const pagePad = 40
-
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
 	w, _ := c.Size()
 	inner := w - sidebarWidth - 2*pagePad
+	if mobileShell {
+		inner = w - 2*pagePad
+		return max(1, int((inner+16)/(min+16)))
+	}
 	return max(2, int((inner+20)/(min+20)))
 }
 
@@ -276,6 +278,10 @@ func (a *app) playlistPage(c *ui.Context) {
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist) {
+	if mobileShell {
+		a.mobileListHeader(c, pl.Name, pl.Owner, pl.ImageURL, pl.Tracks)
+		return
+	}
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
@@ -332,6 +338,10 @@ func (a *app) playButtons(c *ui.Context, tracks []music.Track) {
 func (a *app) likedPage(c *ui.Context) {
 	lib := a.library
 	header := func(c *ui.Context) {
+		if mobileShell {
+			a.mobileListHeader(c, a.builtinTitle("liked"), a.name(), "", lib.likedList)
+			return
+		}
 		p := a.pal
 		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 			ui.Box(c).Size(212, 212).Radius(14).Center().Shadow(0, 18, 40, -10, p.cardShade).TextColor(white).
@@ -473,6 +483,10 @@ func sameTrack(x, y *music.Track) bool {
 // trackRow is a row of the list tracks, its track i, which plays the list from
 // there as it's clicked.
 func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, pid string) {
+	if mobileShell {
+		a.mobileSongRow(c, &tracks[i], func() { a.pl.PlayTrack(tracks, i) }, nil)
+		return
+	}
 	p := a.pal
 	tr := &tracks[i]
 	w, _ := c.Size()

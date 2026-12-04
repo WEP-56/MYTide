@@ -97,6 +97,12 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	w, h := c.Size()
 	f := min(64, max(36, w*0.045))
 	box := ui.Box(c.Key("stage")).Grow(1)
+	if mobileShell {
+		if r := box.LayoutBounds(); r.W > 0 && r.H > 0 {
+			w, h = r.W, r.H
+		}
+		f = min(40, max(28, w*.09))
+	}
 	a.npRise(box, 1)
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
 	// gone under it (ui_quiet.go).

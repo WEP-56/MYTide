@@ -61,6 +61,9 @@ func (a *app) searchField(c *ui.Context) {
 	p := a.pal
 	focused := c.Focused(a.searchBox)
 	field := ui.Row(c).Height(36).Radius(999).AlignItems(ui.Stretch)
+	if mobileShell {
+		field.Height(44)
+	}
 	switch {
 	case focused:
 		field.Background(p.card)
@@ -77,7 +80,7 @@ func (a *app) searchField(c *ui.Context) {
 		end := float32(14)
 		if clearable {
 			end = 34
-		} else if !focused {
+		} else if !focused && !mobileShell {
 			end = 56
 		}
 		cb := ui.ComboboxBase(c.Key("search"), &a.query)
@@ -87,10 +90,17 @@ func (a *app) searchField(c *ui.Context) {
 		if focused {
 			iconCol = p.text
 		}
-		ui.Icon(c, iconSearch).Size(15, 15).TextColor(iconCol).Absolute().Left(13).Top(10.5).IgnoreInput(true)
+		icon := ui.Icon(c, iconSearch).Size(15, 15).TextColor(iconCol).Absolute().Left(13).Top(10.5).IgnoreInput(true)
+		if mobileShell {
+			icon.Top(14.5)
+			mobileSearchInput(in)
+		}
 		if clearable {
 			x := ui.ButtonBase(c.Key("clear-search")).Size(24, 24).Center().Absolute().Right(6).Top(6).
 				KeepFocus().FocusRing(false).Label(T("Clear Search"))
+			if mobileShell {
+				x.Size(40, 40).Top(2).Right(2)
+			}
 			fill := p.text.Alpha(0.12)
 			if x.Hovered() {
 				fill = p.text.Alpha(0.22)
@@ -102,9 +112,12 @@ func (a *app) searchField(c *ui.Context) {
 			})
 			if x.Clicked() {
 				cb.SetOpen(false)
+				if mobileShell {
+					x.Focus() // Release the text editor and Android's editing toolbar.
+				}
 				a.clearSearch()
 			}
-		} else if !focused {
+		} else if !focused && !mobileShell {
 			ui.Box(c).Absolute().Right(10).Top(8).Height(20).PaddingX(6).Radius(6).Center().
 				Background(p.text.Alpha(0.07)).PassThrough().Children(func() {
 				ui.Text(c, "Ctrl K").FontSize(10.5).FontWeight(500).TextColor(p.faint).SingleLine()

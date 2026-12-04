@@ -369,3 +369,24 @@ func TestQueueEditing(t *testing.T) {
 		t.Fatalf("after ClearUpcoming: order %s, at %d", orderIDs(), p.at)
 	}
 }
+
+// A denied platform focus request must not start or toggle local output.
+func TestAudioFocusGate(t *testing.T) {
+	_, p := posted()
+	defer p.out.Close()
+	p.out.Pause()
+	p.playing = false
+	calls := 0
+	p.BeforePlay = func() bool { calls++; return false }
+	p.TogglePlay()
+	if p.Playing() || p.out.Playing() || calls != 1 {
+		t.Fatal("denied focus started playback")
+	}
+	p.loading = true
+	p.out.Close()
+	p.out = nil
+	p.TogglePlay()
+	if p.Playing() {
+		t.Fatal("denied focus armed pending playback")
+	}
+}

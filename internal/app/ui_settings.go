@@ -162,7 +162,11 @@ func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title
 // settingsRowView is a row of the settings: what it is, said under it, and its
 // control at the end.
 func settingsRowView(c *ui.Context, p palette, label, desc string, control func()) {
-	ui.Row(c).Padding(16, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
+	row := ui.Row(c).Padding(16, 16).Gap(16).AlignItems(ui.Center).MinHeight(48)
+	if mobileShell {
+		row.Column().AlignItems(ui.Stretch)
+	}
+	row.Children(func() {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(c, label).FontSize(13.5).FontWeight(500)
 			if desc != "" {
@@ -372,6 +376,9 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			})
 		})
 	}
+	add("about", T("About"), iconInfo, func(row settingsRow, block settingsBlock) {
+		block("MYTide "+T("Current Version %s")+" "+T("GitHub Repository"), func() { a.aboutContent(c) })
+	})
 	return sections
 }
 

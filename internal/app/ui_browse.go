@@ -181,6 +181,10 @@ func browseLayout(page *music.Browse, pageID string, cols int) []browseRow {
 
 // browseRows shows a page under a header, which scrolls with it.
 func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, header func(c *ui.Context)) {
+	if mobileShell {
+		a.mobileBrowse(c, page, pageID, header)
+		return
+	}
 	cols := a.columns(c, 156)
 	layout := browseLayout(page, pageID, cols)
 	top, bottom := a.insets(c)
@@ -306,6 +310,10 @@ func (a *app) sectionPage(c *ui.Context) {
 		about += " · " + sec.Subtitle
 	}
 	a.trackRows(c, sec.Tracks, true, func(c *ui.Context) {
+		if mobileShell {
+			a.mobileListHeader(c, title, sec.Subtitle, "", sec.Tracks)
+			return
+		}
 		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 			a.dayCover(c, sec.Tracks, now)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {

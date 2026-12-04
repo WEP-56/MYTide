@@ -239,11 +239,15 @@ func (a *app) deleteChosen() {
 	a.history = slices.DeleteFunc(a.history, gone)
 	a.forward = slices.DeleteFunc(a.forward, gone)
 	if gone(a.route) {
+		fallback := len(a.history) == 0
 		r := route{page: pageHome, src: lib.id}
 		if n := len(a.history); n > 0 {
 			r, a.history = a.history[n-1], a.history[:n-1]
 		}
 		a.show(r)
+		if mobileShell && fallback {
+			a.mobileHomeReturn()
+		}
 	}
 	go func() {
 		err := lib.src.DeletePlaylist(id)

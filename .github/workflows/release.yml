@@ -1,0 +1,179 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      android_revision: ${{ steps.version.outputs.android_revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        name: Validate tag and package version
+        shell: python
+        run: |
+          import json, os, pathlib, re
+          version = json.loads(pathlib.Path('mygo.json').read_text())['version']
+          if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?', version):
+              raise SystemExit('Invalid package version')
+          if os.environ['GITHUB_REF'] != 'refs/tags/v' + version:
+              raise SystemExit('Run on the tag matching mygo.json: v' + version)
+          revision = pathlib.Path('scripts/mygo-android-revision.txt').read_text().strip()
+          if not re.fullmatch(r'[0-9a-f]{40}', revision):
+              raise SystemExit('Android MyGo must be pinned to a commit')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'version={version}\nandroid_revision={revision}\n')
+
+  windows:
+    needs: metadata
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Check Windows build and tests
+        shell: pwsh
+        run: |
+          go test ./internal/... -timeout 120s
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Vet failed' }
+      - name: Build Windows x64 Setup
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS install failed' }
+          go tool mygo build -platform windows/amd64
+          if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+          New-Item -ItemType Directory -Force release | Out-Null
+          $setup = @(Get-ChildItem build -Recurse -Filter '*setup*.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one Setup executable' }
+          Copy-Item -LiteralPath $setup[0].FullName -Destination "release/MYTide-$env:RELEASE_VERSION-windows-x64-setup.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-x64
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    env:
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      RELEASE_ARCH: ${{ matrix.arch }}
+      MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: egoist/mygo
+          ref: ${{ needs.metadata.outputs.android_revision }}
+          path: upstream/mygo
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: android.mod
+          cache-dependency-path: android.sum
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "GOFLAGS=-modfile=$GITHUB_WORKSPACE/android.mod" >> "$GITHUB_ENV"
+      - name: Configure release signing
+        shell: python
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          import base64, json, os, pathlib
+          if not os.environ.get('ANDROID_KEYSTORE_BASE64') or not os.environ.get('MYGO_ANDROID_KEYSTORE_PASSWORD'):
+              raise SystemExit('Release signing secrets are required; refusing a debug-signed release')
+          key = pathlib.Path(os.environ['RUNNER_TEMP']) / 'mytide-release.p12'
+          key.write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'].strip(), validate=True))
+          key.chmod(0o600)
+          config = pathlib.Path('mygo.json')
+          data = json.loads(config.read_text())
+          data.setdefault('android', {}).update(keystore=str(key), keyAlias='mytide-release')
+          config.write_text(json.dumps(data, indent=2) + '\n')
+      - name: Build and verify APK
+        shell: bash
+        run: |
+          go tool mygo build -platform "android/$RELEASE_ARCH"
+          mkdir -p release
+          apk="build/android/mytide-$RELEASE_VERSION.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
+          cp "$apk" "release/MYTide-$RELEASE_VERSION-android-$RELEASE_ARCH.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android-${{ matrix.arch }}
+          path: release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/mytide-release.p12" .mygo/android/gradle.properties
+
+  publish:
+    needs: [metadata, windows, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: Publish all packages together
+        shell: bash
+        run: |
+          tag="v$RELEASE_VERSION"
+          test -s "release/MYTide-$RELEASE_VERSION-windows-x64-setup.exe"
+          test -s "release/MYTide-$RELEASE_VERSION-android-arm64.apk"
+          test -s "release/MYTide-$RELEASE_VERSION-android-amd64.apk"
+          (cd release && sha256sum *.exe *.apk > SHA256SUMS.txt)
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            notes="docs/releases/$tag.md"
+            args=(--verify-tag --draft --title "MYTide $tag")
+            if [[ -f "$notes" ]]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+            gh release create "$tag" "${args[@]}"
+          fi
+          gh release upload "$tag" release/* --clobber
+          preview=false
+          if [[ "$RELEASE_VERSION" == 0.* || "$RELEASE_VERSION" == *-* ]]; then preview=true; fi
+          gh release edit "$tag" --draft=false --prerelease="$preview"

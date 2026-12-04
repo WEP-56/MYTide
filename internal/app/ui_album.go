@@ -61,6 +61,10 @@ func (a *app) albumPage(c *ui.Context) {
 }
 
 func (a *app) albumHeader(c *ui.Context, d *albumData) {
+	if mobileShell {
+		a.mobileListHeader(c, d.album.Album.Name, T("Album"), d.album.Album.ImageURL, d.album.Tracks)
+		return
+	}
 	p := a.pal
 	al := &d.album.Album
 	tracks := d.album.Tracks

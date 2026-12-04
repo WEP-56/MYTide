@@ -29,6 +29,9 @@ const (
 // header of the address the plugin asked for once the cookies it named are
 // all there, and closes the window. Closing it first is giving up.
 func (a *app) webSignIn(o plugin.WebSignIn) (string, error) {
+	if usesNativeSignIn {
+		return nativeWebSignIn(o)
+	}
 	// Asked on the main thread: on Linux the first asking loads WebKitGTK and
 	// makes its default web context, and WebKit then takes the thread that did
 	// for its main one. Asked from here, the window made on the real main
@@ -115,6 +118,10 @@ func cookieHeader(cookies []mygo.Cookie, until []string) (string, bool) {
 
 // closeSignInPage gives up on a plugin's sign-in page, if it shows.
 func (a *app) closeSignInPage(id string) {
+	if usesNativeSignIn {
+		closeNativeSignIn(id)
+		return
+	}
 	if w := a.signInPages[id]; w != nil {
 		w.Close()
 	}

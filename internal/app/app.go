@@ -84,14 +84,19 @@ type app struct {
 	// handing over the one it was started with first.
 	links []string
 
-	route          route
-	history        []route
-	forward        []route // the pages gone back from, the last first to go to
-	signOutConfirm signOutDialogState
-	manageMenuOpen bool
-	queueTab       int
-	npIdle         immersiveIdle
-	signIn         signInDialog // signing in to a source
+	route              route
+	history            []route
+	forward            []route // the pages gone back from, the last first to go to
+	signOutConfirm     signOutDialogState
+	manageMenuOpen     bool
+	queueTab           int
+	npIdle             immersiveIdle
+	mobilePage         bool
+	mobileNav          bool
+	mobileSources      bool
+	mobileDX, mobileDY float32
+	mobile             mobileUI
+	signIn             signInDialog // signing in to a source
 	// signInPages are the windows of plugins' sign-in pages showing, by
 	// plugin. Main thread only.
 	signInPages map[string]*mygo.Window
@@ -363,7 +368,9 @@ func Run() error {
 		a.pl.Changed = func() {
 			a.keepSession()
 			a.syncCaptions()
+			a.syncMedia()
 		}
+		a.initMedia()
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
 		a.win = mygo.NewWindow(mygo.WindowOptions{
@@ -433,6 +440,10 @@ func Run() error {
 		a.settings.save()
 		a.saveSession()
 	})
+	if runtime.GOOS == "android" {
+		// Android may reclaim a background process without a quit event.
+		mygo.App.OnDidResignActive(a.saveBackgroundState)
+	}
 	// Windows leaves an icon in the notification area after its app until
 	// the pointer passes over it.
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {

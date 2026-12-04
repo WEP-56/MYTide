@@ -1,0 +1,298 @@
+//go:build mytide_mobile
+
+package app
+
+import (
+	"github.com/egoist/mygo/ui"
+	"mygo-music/internal/i18n"
+	"mygo-music/internal/lyrics"
+	"mygo-music/internal/music"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMobileNavigationAndGestures(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "First"), song("2", "Second")})
+	a.pl.SetLyrics([]lyrics.Line{{Text: "A quiet tide", At: 0}, {Text: "Carries us home", At: 10 * time.Second}})
+	tt := ui.NewTester(a.view, 393, 800)
+	mobileSettled(tt)
+	tt.FingerDown(300, 350)
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(160, 350)
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerUp(140, 350)
+	mobileSettled(tt)
+	if a.npPane != paneStage {
+		t.Fatalf("horizontal swipe did not switch mode: %d", a.npPane)
+	}
+
+	tt.FingerDown(100, 350)
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(220, 350)
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerUp(300, 350)
+	mobileSettled(tt)
+	if a.npPane != paneLyrics {
+		t.Fatalf("stage swipe back did not switch: %d", a.npPane)
+	}
+	a.choosePane(paneStage)
+	a.open(route{page: pageSettings})
+	mobileSettled(tt)
+	if !a.mobilePage {
+		t.Fatal("route did not cover listening surface")
+	}
+	a.queueOpen = true
+	a.mobileBack()
+	if a.queueOpen || !a.mobilePage {
+		t.Fatal("back should close queue before page")
+	}
+	a.history = nil
+	a.mobileBack()
+	mobileSettled(tt)
+	if a.mobilePage {
+		t.Fatal("back should return to listening")
+	}
+	a.mobileSwipe(8, 12)
+	if a.npPane != paneStage {
+		t.Fatal("short drag changed mode")
+	}
+}
+
+func TestMobileFrames(t *testing.T) {
+	dir := framesDir(t)
+	before := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(before)
+	a := newTestApp()
+	tracks := framesTracks(a)
+	a.pl.Cue(tracks)
+	a.pl.SetLyrics([]lyrics.Line{{Text: "潮水轻轻漫过岸边", At: 0}, {Text: "把夜色留给远方", At: 10 * time.Second}, {Text: "我们听见了微光", At: 20 * time.Second}})
+	for _, size := range []struct {
+		name string
+		w, h int
+	}{{"phone", 393, 852}, {"small", 320, 640}} {
+		a.mobilePage = false
+		a.npPane = paneLyrics
+		tt := ui.NewTester(a.view, size.w, size.h)
+		mobileSettled(tt)
+		saveFrame(t, dir, "mobile-"+size.name+".png", tt.Image())
+		a.queueOpen = true
+		mobileSettled(tt)
+		saveFrame(t, dir, "mobile-"+size.name+"-queue.png", tt.Image())
+		a.queueOpen = false
+		a.mobile.sheetOpen = false
+		mobileSettled(tt)
+		a.mobileNav = true
+		mobileSettled(tt)
+		saveFrame(t, dir, "mobile-"+size.name+"-nav.png", tt.Image())
+		a.mobileNav = false
+		mobileSettled(tt)
+		a.open(route{page: pageSettings})
+		mobileSettled(tt)
+		saveFrame(t, dir, "mobile-"+size.name+"-settings.png", tt.Image())
+		a.open(route{page: pageLibrary})
+		mobileSettled(tt)
+		saveFrame(t, dir, "mobile-"+size.name+"-library.png", tt.Image())
+		a.open(route{page: pagePlugins})
+		mobileSettled(tt)
+		saveFrame(t, dir, "mobile-"+size.name+"-plugins.png", tt.Image())
+		a.mobilePage = false
+
+	}
+}
+
+func mobileSettled(tt *ui.Tester) {
+	for i := 0; i < 90; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+	}
+}
+
+// Browsing another source must not relabel the playing song. The shortcut
+// opens a full search page, whose mini player stays usable with a long title.
+func TestMobileHomeSearchAndMini(t *testing.T) {
+	a := newTestApp()
+	tr := song("1", strings.Repeat("Long song title ", 12))
+	tr.Source = a.library.id
+	a.pl.Cue([]music.Track{tr})
+	a.pl.SetOrigin("A playlist, not a plugin")
+	a.library = addFake(a, newFakeSource("other"))
+	a.route.src = a.library.id
+	tt := ui.NewTester(a.view, 320, 640)
+	mobileSettled(tt)
+	if _, ok := tt.Find(Tf("From “%s”", "fake")); !ok {
+		t.Fatal("home did not identify the playing plugin")
+	}
+	if _, ok := tt.Find(T("Now Playing")); ok {
+		t.Fatal("redundant heading still visible")
+	}
+	if err := tt.Click(T("Search")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if !a.mobilePage || a.route.page != pageSearch || a.route.src != "other" {
+		t.Fatalf("search shortcut did not open current source: %+v", a.route)
+	}
+	button, ok := tt.Find(T("Play/Pause"))
+	if !ok || button.W != 44 || button.H != 44 {
+		t.Fatalf("mini player squeezed by long title: %+v", button)
+	}
+	if err := tt.Click(T("Now Playing")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if a.mobilePage || a.pl.Current().ID != tr.ID {
+		t.Fatal("mini did not return to the same song")
+	}
+	a.choosePane(paneStage)
+	mobileSettled(tt)
+	if _, ok := tt.Find(T("Search")); ok {
+		t.Fatal("lyrics shortcut also occupied the stage toolbar")
+	}
+}
+
+// Exercise account actions through the actual drawer, retaining the plugin
+// targeted by each dialog. No real account or external sign-in is involved.
+func TestMobileAccountActions(t *testing.T) {
+	a := newTestApp()
+	a.mobileNav = true
+	tt := ui.NewTester(a.view, 320, 640)
+	mobileSettled(tt)
+	if err := tt.Click(Tf("Sign in to %s", a.name())); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if !a.signIn.open || a.signIn.lib != a.library || a.mobileNav {
+		t.Fatal("drawer sign-in did not target current plugin")
+	}
+	if err := tt.Click(T("Cancel")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	a.account = &music.Account{ID: "listener", Name: "A long account name that should truncate"}
+	a.mobileNav = true
+	mobileSettled(tt)
+	if err := tt.Click(T("Sign Out")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if !a.signOutConfirm.open || a.signOutConfirm.lib != a.library || a.account == nil {
+		t.Fatal("logout did not open confirmation for current account")
+	}
+	if err := tt.Click(T("Cancel")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if a.account == nil || a.signOutConfirm.open {
+		t.Fatal("cancelling logout did not preserve account")
+	}
+	a.mobileNav = true
+	mobileSettled(tt)
+	if err := tt.Click(T("Music Source")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if a.mobile.sheet != "sources" || !a.mobile.sheetOpen {
+		t.Fatal("source switching is no longer accessible")
+	}
+	a.mobileBack()
+	a.mobileNav = true
+	mobileSettled(tt)
+	if err := tt.Click(T("App Menu")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if err := tt.Click(T("Settings")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if !a.mobilePage || a.route.page != pageSettings || a.mobile.sheetOpen {
+		t.Fatal("app menu did not open full-screen settings")
+	}
+}
+
+func TestMobileClearSearchReturnsToListening(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "Still playing")})
+	a.choosePane(paneStage)
+	a.open(route{page: pageSearch})
+	tt := ui.NewTester(a.view, 360, 780)
+	mobileSettled(tt)
+	if _, ok := tt.Find("Ctrl K"); ok {
+		t.Fatal("desktop shortcut displayed on phone")
+	}
+	a.query = "lofi"
+	mobileSettled(tt)
+	if err := tt.Click(T("Clear Search")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if a.mobilePage || !a.nowPlaying || a.npPane != paneStage || a.query != "" || a.pl.Current().ID != "1" {
+		t.Fatal("clear search did not preserve listening mode and track")
+	}
+	a.open(route{page: pageSearch})
+	mobileSettled(tt)
+	if err := tt.Click(T("Back")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if a.mobilePage || len(a.history) != 0 {
+		t.Fatal("back from fresh search did not return to listening")
+	}
+	a.open(route{page: pagePlaylist, src: "removed-plugin", id: "gone"})
+	if a.mobilePage {
+		t.Fatal("missing plugin fallback opened desktop home")
+	}
+}
+
+func TestMobileDeletedPlaylistFallback(t *testing.T) {
+	for _, fromExplore := range []bool{false, true} {
+		a := newTestApp()
+		posts(a)
+		a.mine = []music.Playlist{{ID: "mine", Name: "Temporary"}}
+		if fromExplore {
+			a.open(route{page: pageHome})
+		}
+		a.open(route{page: pagePlaylist, id: "mine"})
+		a.deleting.id = "mine"
+		a.deleteChosen()
+		if a.mobilePage != fromExplore {
+			t.Fatalf("playlist removal used wrong fallback, fromExplore=%v", fromExplore)
+		}
+	}
+}
+
+func TestMobileStatusArea(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "Tide")})
+	tt := ui.NewTester(a.view, 360, 780)
+	tt.SetInsets(24, 0, 24, 0)
+	tt.SetDark(false)
+	mobileSettled(tt)
+	check := func(want ui.Color) {
+		t.Helper()
+		img := tt.Image()
+		px := img.RGBAAt(img.Bounds().Dx()/2, int(float32(img.Bounds().Dy())/780*12))
+		if px.R != want.R || px.G != want.G || px.B != want.B {
+			t.Fatalf("status background %v, want %v", px, want)
+		}
+		if (a.mobile.barStyle == 2) != mobileLightBarIcons(want) {
+			t.Fatal("system icons do not contrast with the background")
+		}
+	}
+	check(a.mobileNight(a.pl.Current()))
+	a.open(route{page: pageSearch})
+	mobileSettled(tt)
+	check(a.pal.bg)
+	a.mobileHomeReturn()
+	a.mobileNav = true
+	mobileSettled(tt)
+	check(a.pal.sidebar)
+	tt.SetDark(true)
+	mobileSettled(tt)
+	check(a.pal.sidebar)
+}

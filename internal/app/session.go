@@ -46,6 +46,15 @@ func (a *app) saveSession() {
 // plays, the session is kept.
 const sessionEvery = 30 * time.Second
 
+func (a *app) saveBackgroundState() {
+	if a.pl == nil {
+		return
+	}
+	a.settings.Volume = a.volume
+	a.settings.save()
+	a.saveSession()
+}
+
 // keepSession saves the session a while after playback changed, and every
 // while again as it plays. Paused, nothing is due, and the app sleeps.
 func (a *app) keepSession() {

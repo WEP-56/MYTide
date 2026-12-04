@@ -376,7 +376,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			})
 		})
 	}
-	add("about", T("About"), iconInfo, func(row settingsRow, block settingsBlock) {
+	add("about", T("About MYTide"), iconInfo, func(row settingsRow, block settingsBlock) {
 		block("MYTide "+T("Current Version %s")+" "+T("GitHub Repository"), func() { a.aboutContent(c) })
 	})
 	return sections

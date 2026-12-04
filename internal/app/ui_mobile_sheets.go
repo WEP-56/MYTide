@@ -609,7 +609,7 @@ func (a *app) mobileSettings(c *ui.Context) {
 				a.mobileToggle(c, T("Smoke Progress Bar"), "", &s.Smoke)
 				a.mobileToggle(c, T("Fog Background"), "", &s.Fog)
 			})
-			group(T("About"), iconInfo, func() { a.aboutContent(c) })
+			group(T("About MYTide"), iconInfo, func() { a.aboutContent(c) })
 		})
 	})
 }

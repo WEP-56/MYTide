@@ -1,13 +1,13 @@
 # MYTide changes
 
-## 0.2.0 — Android preview and automated releases
+## 0.2.1 — Android preview and automated releases
 
 - Add the native Android listening surface, gestures, source navigation, sheets and compact player.
 - Add isolated plugin sign-in, media notification, foreground playback and system media commands.
 - Restore account actions, correct circular progress and mobile home navigation, adapt system bar colors.
 - Add Settings → About using packaged version metadata and a link to the project repository.
 - Build Windows x64 Setup and release-signed Android ARM64/x64 APKs on matching version tags.
-- See [release notes](docs/releases/v0.2.0.md) for downloads and known device-test limitations.
+- See [release notes](docs/releases/v0.2.1.md) for downloads and known device-test limitations.
 
 ## Open-source preparation
 

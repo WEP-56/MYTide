@@ -3,6 +3,7 @@ package i18n
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
 	"GitHub Repository":    "GitHub 仓库",
+	"About MYTide":         "关于",
 	"Development build":    "开发构建",
 	"After Current Song":   "播完当前歌曲",
 	"Play All":             "播放全部",

@@ -10,12 +10,16 @@ $previousFlags = $env:GOFLAGS
 try {
     if (!(Test-Path 'upstream/mygo/ui/mobile')) { throw 'Place the Android-capable MyGo checkout at upstream/mygo first.' }
     $env:GOFLAGS = '-modfile=' + (Join-Path $PWD 'android.mod')
-    go tool mygo build -platform "android/$Architecture"
+    $config = Get-Content -Raw -LiteralPath 'mygo.json' | ConvertFrom-Json
+    $out = Join-Path $PWD "build/android-$Architecture"
+    go tool mygo build -platform "android/$Architecture" -o $out
     if ($LASTEXITCODE -ne 0) { throw 'Android build failed' }
+    $generated = Join-Path $out "android/$($config.slug)-$($config.version).apk"
+    $apk = Join-Path $out "$($config.name)-$($config.version)-android-$Architecture.apk"
+    Copy-Item -LiteralPath $generated -Destination $apk -Force
+    Write-Host "Built $apk"
     if ($Install) {
-        $apk = Get-ChildItem build -Recurse -Filter '*.apk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if (!$apk) { throw 'APK missing' }
-        adb -s $Device install -r $apk.FullName
+        adb -s $Device install -r $apk
         if ($LASTEXITCODE -ne 0) { throw 'APK install failed' }
         adb -s $Device shell monkey -p app.mytide.music 1
     }

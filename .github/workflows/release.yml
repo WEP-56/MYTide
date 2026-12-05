@@ -115,7 +115,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = app.mytide.music
           test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = 12.0
           binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$binary"
+          lipo "$app/Contents/MacOS/$binary" -verify_arch arm64 x86_64
           codesign --verify --deep --strict --verbose=2 "$app"
           dmg="build/darwin-universal/mytide-$RELEASE_VERSION.dmg"
           hdiutil verify "$dmg"

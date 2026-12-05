@@ -29,7 +29,7 @@ MYTide 本身不提供音乐内容。在线内容、账号登录及可用功能�
 
 ## 界面预览
 
-以下图片展示 MYTide 的界面设计，原生客户端正在持续完善，实际版本可能有所不同。
+以下图片展示 MYTide 的界面设计，实际版本可能有所不同。
 
 ### Windows
 
@@ -39,17 +39,18 @@ MYTide 本身不提供音乐内容。在线内容、账号登录及可用功能�
 
 ![Windows 沉浸播放设计](public/windows.png)
 
-<details>
-<summary>Android 设计预览</summary>
+### Android
 
-<p>Android 已提供原生客户端。以下为早期设计预览，实际界面以发布包为准。</p>
+Android 原生客户端，抽屉式导航，默认深色。
+
 <p align="center">
-  <img src="public/Android-main-light.png" width="30%" alt="Android 浅色首页设计" />
-  <img src="public/Android-main-night.png" width="30%" alt="Android 深色首页设计" />
-  <img src="public/Android.png" width="30%" alt="Android 沉浸播放设计" />
+  <img src="public/Android-home-night.png" width="24%" alt="Android 发现页" />
+  <img src="public/Android-drawer-night.png" width="24%" alt="Android 侧边抽屉" />
+  <img src="public/Android-lyrics-night.png" width="24%" alt="Android 歌词页" />
+  <img src="public/Android-stage-night.png" width="24%" alt="Android 律动页" />
 </p>
 
-</details>
+实际界面以发布包为准。
 
 ## 开始使用
 

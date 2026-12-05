@@ -97,10 +97,12 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	w, h := c.Size()
 	f := min(64, max(36, w*0.045))
 	box := ui.Box(c.Key("stage")).Grow(1)
-	if mobileShell {
+	if mobileShell || spatialStage(a.settings.StageStyle) || posterStage(a.settings.StageStyle) {
 		if r := box.LayoutBounds(); r.W > 0 && r.H > 0 {
 			w, h = r.W, r.H
 		}
+	}
+	if mobileShell {
 		f = min(40, max(28, w*.09))
 	}
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
@@ -128,6 +130,8 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 		lead := 80 * time.Millisecond
 		if a.settings.StageStyle == "tilt" {
 			lead = tiltLead
+		} else if posterStage(a.settings.StageStyle) {
+			lead = 220 * time.Millisecond
 		}
 		stageNextFrame(c, lines, cur, pos, lead)
 	}
@@ -139,10 +143,10 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 		defer a.stageQuiet(c, dim, f, w)
 		quietUnder(ui.Box(c.Key("sung")).Lang(lang).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough(), dim).Children(func() {
 			// The line before goes as the new one comes.
-			if cur > 0 {
+			if cur > 0 && !spatialStage(a.settings.StageStyle) {
 				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
 				if gone < 1 {
-					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
+					a.stageLine(c, &lines[cur-1], cur-1, pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
 			}
 			switch {
@@ -151,8 +155,10 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 			case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
 				// A long break before the next line.
 				a.interlude(c, pos, lines[cur].End, lines[cur+1].At)
+			case spatialStage(a.settings.StageStyle):
+				a.spatialScene(c, lines, cur, pos, w, h, accent)
 			default:
-				a.stageLine(c, &lines[cur], pos, f, w, h, 1, accent)
+				a.stageLine(c, &lines[cur], cur, pos, f, w, h, 1, accent)
 			}
 
 			// The translation, and the line coming next, along the foot.
@@ -204,8 +210,11 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 
 // stageLine shows the words of l as they are at pos, the whole line at
 // opacity fade.
-func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
+func (a *app) stageLine(c *ui.Context, l *lyrics.Line, index int, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
 	switch a.settings.StageStyle {
+	case "sonnet", "tempera":
+		a.posterScene(c, l, index, pos, w, h, fade, accent)
+		return
 	case "partita":
 		a.partitaLine(c, l, pos, f, h, fade, accent)
 		return

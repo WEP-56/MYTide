@@ -2,13 +2,10 @@
 
 package app
 
-import (
-	"github.com/egoist/mygo/ui"
-	"mygo-music/internal/local"
-)
+import "github.com/egoist/mygo/ui"
 
 // The drawer's body is supplied by the selected source; only app utilities
-// (search, local library, account, plugins, settings) stay in the shell.
+// (search, source switcher, account, plugins, settings) stay in the shell.
 func (a *app) mobileNavigation(c *ui.Context) {
 	progress := mobileOverlayProgress(c, &a.mobile.navMotion, a.mobileNav)
 	if !a.mobileNav && progress <= 0 {
@@ -73,12 +70,6 @@ func (a *app) mobileNavigation(c *ui.Context) {
 						for _, entry := range a.sidebarItems() {
 							if a.mobileNavItem(c.Key(entry.route), entry.icon, entry.label).Clicked() {
 								a.open(entry.route)
-								a.history = nil
-							}
-						}
-						if a.library.id != local.ID {
-							if a.mobileNavItem(c, iconFolder, T("Local music")).Clicked() {
-								a.open(route{page: pageLibrary, src: local.ID})
 								a.history = nil
 							}
 						}

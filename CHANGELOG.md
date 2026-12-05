@@ -1,5 +1,13 @@
 # MYTide changes
 
+## 0.3.0 — Lyrics take the stage
+
+- Add Claddagh, Fume, Sonnet and Tempera lyric performances on Windows and Android.
+- Pair the seven lyric styles with independent player backgrounds from the Appearance gallery; simplify the stage controls.
+- Sync plugin lists and supported sign-ins across devices using WebDAV.
+- Keep the Android navigation drawer on the selected plugin instead of injecting a shortcut to local music.
+- See [release notes](docs/releases/v0.3.0.md) for the platform packages.
+
 ## 0.2.1 — Android preview and automated releases
 
 - Add the native Android listening surface, gestures, source navigation, sheets and compact player.

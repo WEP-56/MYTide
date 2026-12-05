@@ -12,15 +12,15 @@ import (
 	"mygo-music/internal/lyrics"
 )
 
-// The stage sets its lyrics in one of the styles of Folia's visualizers
-// (github.com/chthollyphile/folia-major): Flow, its classic (ui_stage.go);
-// Steps, which stacks a line in staggered rows, each springing in as it is
-// sung; and Tilt, which breaks a line into a few large lines, one of them
-// leaning, its characters swelling as they are sung.
+// Registry shared by appearance cards and both playback pickers.
 var stageStyles = []struct{ id, label string }{
 	{"", N("Flow")},
 	{"partita", N("Steps")},
 	{"tilt", N("Tilt")},
+	{"claddagh", N("Claddagh")},
+	{"fume", N("Fume")},
+	{"sonnet", N("Sonnet")},
+	{"tempera", N("Tempera")},
 }
 
 // stageStyleButton opens the stage effects menu from the immersive toolbar.

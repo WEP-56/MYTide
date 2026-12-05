@@ -72,7 +72,7 @@ func (a *app) mobileSheets(c *ui.Context) {
 	switch kind {
 	case "manage":
 		height = .44 // four entries: plugins, settings, appearance, cloud sync
-	case "stage", "sleep", "install", "options":
+	case "sleep", "install", "options":
 		height = .52
 	}
 	a.mobileSheet(c, height, func() {
@@ -301,7 +301,10 @@ func (a *app) mobileStageOptions(c *ui.Context) {
 				bg, fg = a.pal.text, a.pal.bg
 			}
 			b := ui.ButtonBase(c.Key(style.id)).Column().Padding(12).Gap(12).Radius(20).Background(bg).TextColor(fg).Label(T(style.label))
-			b.Children(func() { ui.Icon(c, iconSparkles).Size(38, 36); ui.Text(c, T(style.label)).FontSize(15).FontWeight(800) })
+			b.Children(func() {
+				ui.Box(c).Height(36).WidthPercent(100).Draw(func(p *ui.Painter, r ui.Rect) { drawStageSketch(p, r, style.id, fg) })
+				ui.Text(c, T(style.label)).FontSize(15).FontWeight(800)
+			})
 			if b.Clicked() {
 				a.settings.StageStyle = style.id
 				a.choosePane(paneStage)

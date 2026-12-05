@@ -80,6 +80,14 @@ func (a *app) appearanceStage(c *ui.Context) {
 // stageStyleNote is a line on what a stage style does.
 func stageStyleNote(id string) string {
 	switch id {
+	case "claddagh":
+		return T("Characters orbit into focus as they are sung.")
+	case "fume":
+		return T("The camera follows the words across a manuscript.")
+	case "sonnet":
+		return T("Each line becomes a new typographic poster.")
+	case "tempera":
+		return T("Words stamp into color blocks with trails of ink.")
 	case "partita":
 		return T("Staggered rows, each springing in as it is sung.")
 	case "tilt":
@@ -102,7 +110,7 @@ func (a *app) stageStyleCard(c *ui.Context, id, label, note string) {
 	card := ui.ButtonBase(c.Key("stage-style-"+id)).Column().Gap(10).Padding(12).MinHeight(140).
 		Radius(20).Background(bg).Border(1, border).AlignItems(ui.Start).Justify(ui.Start).Label(label)
 	if mobileShell {
-		card.Grow(1).Basis(0).MinWidth(0)
+		card.Grow(1).Basis(98).MinWidth(94).MaxWidth(158)
 	} else {
 		card.Width(140)
 	}
@@ -136,6 +144,29 @@ func drawStageSketch(p *ui.Painter, r ui.Rect, id string, ink ui.Color) {
 		p.Fill(ui.Rect{X: cx + x*s, Y: cy + y*s, W: w * s, H: h * s}, color, h*s/2)
 	}
 	switch id {
+	case "claddagh":
+		p.Transform(ui.Rotation(-22), cx, cy, func() {
+			p.Stroke(ui.Rect{X: cx - 42*s, Y: cy - 7*s, W: 84 * s, H: 14 * s}, dim, 7*s, s)
+			bar(-34, -6, 12, 5, dim)
+			bar(-18, 1, 13, 6, dim)
+			bar(-1, 2, 20, 8, lit)
+			bar(24, -1, 11, 5, dim)
+		})
+	case "fume":
+		bar(-36, -16, 65, 4, dim)
+		bar(-48, -5, 35, 10, dim)
+		bar(-9, -5, 44, 10, lit)
+		bar(-29, 12, 74, 4, dim)
+	case "sonnet":
+		bar(-25, -16, 45, 4, dim)
+		bar(-32, -6, 46, 13, lit)
+		bar(19, -4, 15, 7, dim)
+		bar(-13, 12, 42, 4, dim)
+	case "tempera":
+		p.Fill(ui.Rect{X: cx - 45*s, Y: cy - 9*s, W: 57 * s, H: 20 * s}, dim, 2*s)
+		bar(-39, -4, 43, 9, lit)
+		bar(18, 1, 25, 7, dim)
+		bar(-21, 15, 53, 3, dim)
 	case "partita":
 		// Staggered rows, some left, some right, of varied size.
 		bar(-50, -17, 34, 7, dim)

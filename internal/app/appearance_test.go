@@ -23,7 +23,7 @@ func TestAppearancePage(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, w, h)
 	settled(tt)
-	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Sparks", "Playback Effects", "Smoke on the Progress Bar", "Player Background"} {
+	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Claddagh", "Fume", "Sonnet", "Tempera", "Sparks", "Playback Effects", "Smoke on the Progress Bar", "Player Background"} {
 		if !tt.HasText(text) {
 			t.Fatalf("the page lacks %q", text)
 		}
@@ -56,7 +56,11 @@ func TestAppearancePage(t *testing.T) {
 	if a.settings.StageStyle != "" {
 		t.Fatalf("the default card did not clear the style: %q", a.settings.StageStyle)
 	}
-	// The switch on the page is the setting.
+	// Scroll the expanded style gallery to bring its switch into the viewport.
+	if n, ok := tt.AccessByRole(ui.RoleSwitch, "Sparks"); ok && n.Bounds.Y > float32(h)-100 {
+		tt.Scroll(float32(w)*.7, float32(h)*.6, 0, n.Bounds.Y-float32(h)*.55)
+		settled(tt)
+	}
 	clickSettingRole(t, tt, ui.RoleSwitch, "Sparks")
 	if !a.settings.StageSparks {
 		t.Fatal("the sparks switch did not turn on")

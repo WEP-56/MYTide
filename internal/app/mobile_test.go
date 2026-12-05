@@ -203,6 +203,27 @@ func TestMobileHomeSearchAndMini(t *testing.T) {
 	}
 }
 
+// Plugin navigation must not acquire a shell-injected route to the local source.
+func TestMobileDrawerStaysOnPlugin(t *testing.T) {
+	a := newTestApp()
+	plugin := fake(a)
+	plugin.info.Navigation = []music.NavItem{{Builtin: "liked", Title: "Plugin favorites"}}
+	plugin.caps["liked"] = true
+	a.mobileNav = true
+	tt := ui.NewTester(a.view, 393, 800)
+	mobileSettled(tt)
+	if _, ok := tt.Find(T("Local music")); ok {
+		t.Fatal("plugin drawer contains a local source shortcut")
+	}
+	if err := tt.Click("Plugin favorites"); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if a.route.src != plugin.info.ID || a.library.id != plugin.info.ID || a.route.page != pageLiked {
+		t.Fatalf("plugin navigation changed source or page: %+v", a.route)
+	}
+}
+
 // Exercise account actions through the actual drawer, retaining the plugin
 // targeted by each dialog. No real account or external sign-in is involved.
 func TestMobileAccountActions(t *testing.T) {

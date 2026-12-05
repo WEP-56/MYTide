@@ -54,6 +54,10 @@ Android 原生客户端，抽屉式导航，默认深色。
 
 ## 开始使用
 
+### macOS
+
+macOS 尚未提供发布包，可按下方「从源码构建」中的 macOS 步骤自行构建。菜单栏图标、Dock 图标设置、刘海播放器与 Windows 共用同一套界面代码。
+
 ### Windows
 
 当前主要在 Windows x64 上开发和验证。发布包会在 [Releases](https://github.com/WEP-56/MYTide/releases) 提供；如尚无可用发布包，请按下方步骤从源码构建。
@@ -101,6 +105,20 @@ go run .
 ```
 
 `go run` 适合快速调试；要验证可执行文件图标和打包信息，请使用构建脚本。
+
+macOS 需要 macOS 12 或更新版本、Xcode 命令行工具（`xcode-select --install`）与 **Go 1.27.3 或更新版本**，同样不需要 Node.js、Bun 或 C 编译器：
+
+```bash
+git clone https://github.com/WEP-56/MYTide.git
+cd MYTide
+go mod download
+./scripts/build-macos.sh            # 本机架构
+./scripts/build-macos.sh universal  # Intel 与 Apple 芯片通用
+```
+
+产物是 `build/darwin-<arch>/MYTide.app` 和同名磁盘映像 `mytide-<版本>-<arch>.dmg`；MyGo 从 `public/icon.png` 生成 `.icns`，并把 `macos.minimumSystemVersion` 写入 `Info.plist`。许可证与第三方声明复制在 `MYTide.app` 旁，不放进应用包内，以免破坏签名。
+
+未配置 `macos.signingIdentity` 时 MyGo 使用 ad-hoc 签名：应用能在构建它的 Mac 上直接运行，拷到其他机器会被 Gatekeeper 拦截。对外分发需要 Developer ID 签名与公证，字段见 [配置文档](https://mygo.run/docs/configuration) 的 `macos` 段。
 
 Android 还需要 JDK 17+、Android SDK 36 和 NDK 28.2。检出固定的 MyGo 版本后构建：
 

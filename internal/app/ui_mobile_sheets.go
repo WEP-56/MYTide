@@ -121,6 +121,10 @@ func (a *app) mobileSheets(c *ui.Context) {
 							a.open(route{page: pageSettings})
 							a.history = nil
 						}
+						if a.mobileAction(c, iconCloud, T("Cloud Sync"), "", false).Clicked() {
+							a.open(route{page: pageCloudSync})
+							a.history = nil
+						}
 					case "playlists":
 						a.mobilePlaylists(c)
 					case "sleep":

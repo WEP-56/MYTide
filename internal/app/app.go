@@ -39,6 +39,7 @@ const (
 	pageExplore
 	pageLibrary
 	pageSettings
+	pageCloudSync
 )
 
 type route struct {
@@ -79,7 +80,8 @@ type app struct {
 
 	captions  captionState    // the episode playing's captions, and the model they take
 	installer pluginInstaller // installing and updating plugins
-	community communityState  // the plugins others made, for the Plugins page
+	dav       webDAVState
+	community communityState // the plugins others made, for the Plugins page
 	// links are the app's links opened before its window was made, macOS
 	// handing over the one it was started with first.
 	links []string
@@ -326,6 +328,9 @@ func (a *app) sourceByID(id string) music.Source {
 
 // closeSources stops the plugins, which end with the app.
 func (a *app) closeSources() {
+	if a.dav.cancel != nil {
+		a.dav.cancel()
+	}
 	for _, p := range a.plugins {
 		p.Close()
 	}

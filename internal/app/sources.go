@@ -59,8 +59,9 @@ type library struct {
 	started bool            // what it lists was asked for
 
 	account      *music.Account
-	accountBusy  bool // it's being asked who's signed in
-	accountAsked bool // it has said who's signed in, or failed to
+	accountEpoch uint64 // invalidates account callbacks after explicit account changes
+	accountBusy  bool   // it's being asked who's signed in
+	accountAsked bool   // it has said who's signed in, or failed to
 	// needsSignIn and needsSetup say the source answered ErrSignIn or
 	// ErrSetup, and asked says the listener was already taken there once.
 	needsSignIn, needsSetup bool
@@ -179,6 +180,7 @@ func (a *app) trackLib(tr *music.Track) *library {
 // The others are asked once they're needed: a plugin runs from when it's first
 // asked.
 func (a *app) boot() {
+	a.initWebDAV()
 	a.keepCheckingPlugins()
 	a.startLibrary(a.library)
 	a.restoreSession()

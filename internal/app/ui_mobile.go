@@ -25,10 +25,10 @@ func (a *app) mobileView(c *ui.Context) {
 	c.SetTheme(&theme)
 	a.npT, a.npStill = 1, true
 	a.nowPlaying = !a.mobilePage
-	if a.mobilePage || a.mobileNav || a.queueOpen || a.mobileSources || a.mobile.sheetOpen {
-		c.OnShortcut(0, ui.KeyEscape, a.mobileBack)
-		c.OnShortcut(0, ui.KeyBack, a.mobileBack)
-	}
+	// Android offers Escape before Back and checks these registrations to
+	// enable its back callback. Keep them on home too, so back stays in the app.
+	c.OnShortcut(0, ui.KeyEscape, a.mobileBack)
+	c.OnShortcut(0, ui.KeyBack, a.mobileBack)
 	ui.Column(c.Key("mobile-shell")).Fill().Background(p.bg).Children(func() {
 		if a.mobilePage {
 			page := ui.Column(c.Key(struct {
@@ -93,10 +93,7 @@ func (a *app) mobileBack() {
 		a.mobileSources = false
 	case a.mobileNav:
 		a.mobileNav = false
-	case len(a.history) > 0:
-		a.nowPlaying = false
-		a.back()
-	default:
+	case a.mobilePage:
 		a.mobileHomeReturn()
 	}
 }
@@ -141,6 +138,8 @@ func (a *app) mobilePageTitle() string {
 		return T("Library")
 	case pageSettings:
 		return T("Settings")
+	case pageCloudSync:
+		return T("Cloud Sync")
 	case pagePlugins:
 		return T("Plugins")
 	case pageLiked:

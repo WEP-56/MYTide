@@ -52,6 +52,16 @@ func TestAccountNavigation(t *testing.T) {
 			if a.route.page != pageSettings || a.manageMenuOpen {
 				t.Fatal("settings route did not close menu")
 			}
+			settled(tt)
+			tt.Click(T("App Menu"))
+			settled(tt)
+			a.dav.loaded = true
+			if err := tt.Click(T("Cloud Sync")); err != nil {
+				t.Fatal(err)
+			}
+			if a.route.page != pageCloudSync || a.manageMenuOpen {
+				t.Fatal("cloud sync did not open its independent page")
+			}
 		})
 	}
 }

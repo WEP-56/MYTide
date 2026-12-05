@@ -1,0 +1,640 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"mygo-music/internal/davsync"
+	"mygo-music/internal/music"
+	"mygo-music/internal/plugin"
+)
+
+type webDAVConfig struct {
+	URL      string `json:"url"`
+	Username string `json:"username"`
+	Enabled  bool   `json:"enabled"`
+	Secret   string `json:"secret"`
+	Device   string `json:"device"`
+}
+type webDAVCredentials struct {
+	Password string `json:"password"`
+}
+type webDAVState struct {
+	config, draft                 webDAVConfig
+	password                      string
+	loaded, loading, busy, saving bool
+	rerun, pendingManual          bool
+	status                        string
+	last                          time.Time
+	due                           uint64
+	cancel                        context.CancelFunc
+}
+
+var davSecretGet = mygo.Secrets.Get
+var davSecretSet = mygo.Secrets.Set
+var davSecretDelete = mygo.Secrets.Delete
+var syncFetchVersion = plugin.FetchVersion
+
+var davConfigPath = func() string { return userDataDir("webdav.json") }
+
+func writeDAVConfig(c webDAVConfig) error {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	path := davConfigPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".part", b, 0600); err != nil {
+		return err
+	}
+	return os.Rename(path+".part", path)
+}
+
+func (a *app) initWebDAV() {
+	d := &a.dav
+	if d.loaded || d.loading {
+		return
+	}
+	d.loading = true
+	go func() {
+		var config webDAVConfig
+		b, err := os.ReadFile(davConfigPath())
+		if err == nil {
+			err = json.Unmarshal(b, &config)
+		} else if errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+		if err == nil && config.Device == "" {
+			config.Device = davsync.NewEvent()
+			if config.Secret != "" {
+				err = writeDAVConfig(config)
+			}
+		}
+		// An address saved by an older build may carry an invisible key code
+		// from a paste. Keep it as it will be parsed, and save the clean form.
+		if err == nil && config.URL != "" {
+			if cleaned := davsync.CleanAddress(config.URL); cleaned != config.URL {
+				config.URL = cleaned
+				if config.Secret != "" {
+					err = writeDAVConfig(config)
+				}
+			}
+		}
+		a.post(func() {
+			d.loading = false
+			d.loaded = true
+			if err != nil {
+				d.status = T("Couldn't read WebDAV settings")
+				return
+			}
+			d.config = config
+			d.draft = config
+			if config.Secret == "" {
+				d.draft.Enabled = true
+			}
+			a.runWebDAV(false)
+			a.pollWebDAV()
+		})
+	}()
+}
+
+func (a *app) pollWebDAV() {
+	time.AfterFunc(5*time.Minute, func() { a.post(func() { a.runWebDAV(false); a.pollWebDAV() }) })
+}
+func (a *app) scheduleWebDAV() {
+	if !a.dav.loaded || !a.dav.config.Enabled {
+		return
+	}
+	a.deferWebDAV(false)
+}
+
+func (a *app) deferWebDAV(manual bool) {
+	a.dav.pendingManual = a.dav.pendingManual || manual
+	a.dav.due++
+	generation := a.dav.due
+	time.AfterFunc(2*time.Second, func() {
+		a.post(func() {
+			if a.dav.due == generation {
+				manual := a.dav.pendingManual
+				a.dav.pendingManual = false
+				a.runWebDAV(manual)
+			}
+		})
+	})
+}
+
+func readDAVCredentials(c webDAVConfig) (webDAVCredentials, error) {
+	var credentials webDAVCredentials
+	if c.Secret == "" {
+		return credentials, errors.New("WebDAV credentials have not been saved")
+	}
+	b, err := davSecretGet(c.Secret)
+	if err != nil {
+		return credentials, errors.New("could not read the system credential store")
+	}
+	if err = json.Unmarshal(b, &credentials); err != nil {
+		return credentials, errors.New("invalid WebDAV credentials")
+	}
+	return credentials, nil
+}
+
+func (a *app) saveWebDAV() {
+	d := &a.dav
+	if d.busy || d.saving {
+		return
+	}
+	config := d.draft
+	if config.Device == "" {
+		config.Device = davsync.NewEvent()
+	}
+	// Keep the address as it will be parsed, so a paste that left an invisible
+	// key code in the field (Ctrl+V on Windows) does not sit in the saved
+	// settings and the form showing it.
+	config.URL = davsync.CleanAddress(config.URL)
+	config.Username = strings.TrimSpace(config.Username)
+	if config.URL == "" {
+		d.status = T("Enter the WebDAV server address")
+		return
+	}
+	if config.Username == "" {
+		d.status = T("Enter the WebDAV username")
+		return
+	}
+	password := d.password
+	old := d.config
+	if password == "" && (old.Secret == "" || !davsync.SameAccountEndpoint(old.URL, config.URL) || old.Username != config.Username) {
+		d.status = T("Enter the WebDAV password for this connection")
+		return
+	}
+	d.saving = true
+	go func() {
+		credentials := webDAVCredentials{Password: password}
+		var err error
+		if old.Secret != "" && password == "" {
+			var previous webDAVCredentials
+			previous, err = readDAVCredentials(old)
+			credentials.Password = previous.Password
+		}
+		if err == nil {
+			config.Secret = "mytide-webdav-" + davsync.NewEvent()
+			var b []byte
+			b, err = json.Marshal(credentials)
+			if err == nil {
+				err = davSecretSet(config.Secret, b)
+			}
+			if err == nil {
+				err = writeDAVConfig(config)
+				if err != nil {
+					_ = davSecretDelete(config.Secret)
+				}
+			}
+		}
+		if err == nil && old.Secret != "" {
+			_ = davSecretDelete(old.Secret)
+		}
+		a.post(func() {
+			d.saving = false
+			if err != nil {
+				d.status = Tf("Couldn't save WebDAV settings: %s", err.Error())
+				return
+			}
+			d.config = config
+			d.draft = config
+			d.password = ""
+			d.status = T("WebDAV settings saved")
+			a.runWebDAV(true)
+		})
+	}()
+}
+
+func (a *app) webDAVSettings(c *ui.Context) {
+	a.initWebDAV()
+	d := &a.dav
+	ui.Column(c.Key("webdav-form")).Padding(16).Gap(12).Children(func() {
+		ui.Text(c, T("Sync plugin lists and sign-ins only. Missing plugins install automatically. Music, playlists, settings and caches stay on this device.")).FontSize(12).TextColor(a.pal.muted).LineHeight(1.5)
+		field := func(key, label string, value *string, secret bool) {
+			ui.Text(c, T(label)).FontSize(12).FontWeight(600)
+			f := ui.TextInput(c.Key(key), value).Label(T(label)).WidthPercent(100).Disabled(!d.loaded || d.busy || d.saving)
+			if mobileShell {
+				f.MinHeight(44)
+			}
+			if key == "dav-url" {
+				f.Placeholder("https://example.com/dav")
+			}
+			if secret {
+				f.Password()
+				if d.config.Secret != "" {
+					f.Placeholder(T("Leave blank to keep saved value"))
+				}
+			}
+		}
+		field("dav-url", "WebDAV server address", &d.draft.URL, false)
+		field("dav-user", "WebDAV username", &d.draft.Username, false)
+		field("dav-password", "WebDAV password", &d.password, true)
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("Automatic sync")).FontSize(13).Grow(1)
+			ui.Switch(c.Key("dav-enabled"), &d.draft.Enabled).Label(T("Automatic sync")).Disabled(!d.loaded || d.busy || d.saving)
+		})
+		ui.Row(c).Gap(10).Wrap().Children(func() {
+			if ui.Button(c.Key("dav-save"), T("Save and sync")).Disabled(!d.loaded || d.busy || d.saving).Clicked() {
+				a.saveWebDAV()
+			}
+			if ui.Button(c.Key("dav-run"), T("Sync now")).Disabled(!d.loaded || d.busy || d.saving || d.config.Secret == "").Clicked() {
+				a.runWebDAV(true)
+			}
+			if d.busy && ui.Button(c.Key("dav-cancel"), T("Cancel")).Clicked() && d.cancel != nil {
+				d.cancel()
+			}
+		})
+		if d.busy {
+			ui.Text(c, T("Synchronizing plugins and sign-ins…")).FontSize(12)
+		}
+		if d.status != "" {
+			ui.Text(c, d.status).FontSize(12).LineHeight(1.5)
+		}
+		if !d.last.IsZero() {
+			ui.Text(c, Tf("Last sync: %s", d.last.Local().Format("2006-01-02 15:04"))).FontSize(12).TextColor(a.pal.muted)
+		}
+	})
+}
+
+func (a *app) cloudSyncPage(c *ui.Context) {
+	ui.Scroll(c.Key("cloud-sync-page")).Grow(1).MinHeight(0).TrackScroll(&a.pageScroll).Children(func() {
+		ui.Column(c).Padding(20).Gap(18).MaxWidth(720).WidthPercent(100).Children(func() {
+			if !mobileShell {
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconCloud).Size(24, 24).TextColor(a.pal.accent)
+					ui.Text(c, T("Cloud Sync")).FontSize(24).FontWeight(700)
+				})
+			}
+			ui.Column(c).Radius(22).Background(a.pal.card).Children(func() { a.webDAVSettings(c) })
+		})
+	})
+}
+
+func (a *app) runWebDAV(manual bool) {
+	d := &a.dav
+	if d.busy {
+		d.rerun = true
+		d.pendingManual = d.pendingManual || manual
+		return
+	}
+	if !d.loaded || d.saving || (!manual && !d.config.Enabled) {
+		return
+	}
+	if a.installer.busy || len(a.installer.updating) > 0 || a.installer.removing > 0 {
+		d.status = T("Waiting for plugin installation")
+		a.deferWebDAV(manual)
+		return
+	}
+	d.busy = true
+	d.status = ""
+	config := d.config
+	plugins := slices.Clone(a.plugins)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	d.cancel = cancel
+	go func() {
+		defer cancel()
+		issues, err := a.syncWebDAV(ctx, config, plugins)
+		// A throttling server names a wait. Hold this sync for that long once,
+		// within the cancel and timeout the listener already has, rather than
+		// failing and waiting for the next five-minute poll.
+		var refused *davsync.StatusError
+		if errors.As(err, &refused) && refused.Throttled() && refused.RetryAfter > 0 {
+			a.post(func() { d.status = Tf("Server asked to wait %s; retrying", refused.RetryAfter.Round(time.Second)) })
+			select {
+			case <-time.After(refused.RetryAfter):
+				issues, err = a.syncWebDAV(ctx, config, plugins)
+			case <-ctx.Done():
+			}
+		}
+		a.post(func() {
+			d.busy = false
+			d.cancel = nil
+			if err != nil {
+				d.status = Tf("Settings saved. WebDAV sync failed: %s", err.Error())
+			} else {
+				d.last = time.Now()
+				d.status = T("Plugins and sign-ins synchronized")
+			}
+			if len(issues) > 0 {
+				d.status += "\n" + strings.Join(issues, "\n")
+			}
+			if d.rerun {
+				d.rerun = false
+				a.deferWebDAV(d.pendingManual)
+			}
+		})
+	}()
+}
+
+// onSyncUI is a synchronous handoff; the closure is skipped if cancelled before
+// execution. Worker code never touches app state directly.
+func (a *app) onSyncUI(ctx context.Context, fn func() error) error {
+	done := make(chan error, 1)
+	var state atomic.Int32 // queued, executing, or cancelled before execution
+	a.post(func() {
+		if !state.CompareAndSwap(0, 1) {
+			return
+		}
+		if err := ctx.Err(); err != nil {
+			done <- err
+		} else {
+			done <- fn()
+		}
+	})
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		if state.CompareAndSwap(0, 2) {
+			return ctx.Err()
+		}
+		return <-done // let an already-started local commit finish before cleanup
+	}
+}
+
+// syncPlan carries one synchronization's state between its steps, so each
+// step is small enough to read on its own. The steps run in this order, and
+// any error stops the rest:
+//
+//  1. readRemote:      read and decrypt every snapshot on the server
+//  2. buildLocal:      snapshot what this device has: plugin list and sign-ins
+//  3. merge:           union the two, rejecting incoming fields before
+//     anything is uploaded or changed locally
+//  4. publish:         upload the merged result if it differs from the server
+//  5. installMissing:  silently fetch plugins the server has and this lacks
+//  6. restoreAuth:     apply sign-ins that are newer than what is here
+type syncPlan struct {
+	ctx         context.Context
+	client      *davsync.Client
+	password    string // the WebDAV password, which also derives the file key
+	device      string
+	plugins     []*plugin.Plugin // what this device had when the sync began
+	byID        map[string]*plugin.Plugin
+	local       davsync.Document
+	snapshots   map[string]*davsync.Auth // each local plugin's auth as exported
+	remote      davsync.Document
+	remoteFiles []string
+	merged      davsync.Document
+	issues      []string // shown to the listener; none of these is a failure
+}
+
+func (a *app) syncWebDAV(ctx context.Context, config webDAVConfig, plugins []*plugin.Plugin) ([]string, error) {
+	credentials, err := readDAVCredentials(config)
+	if err != nil {
+		return nil, err
+	}
+	client, err := davsync.NewClient(config.URL, config.Username, credentials.Password)
+	if err != nil {
+		return nil, err
+	}
+	plan := &syncPlan{ctx: ctx, client: client, password: credentials.Password, device: config.Device, plugins: plugins}
+	if err := plan.readRemote(); err != nil {
+		return plan.issues, err
+	}
+	if err := plan.buildLocal(); err != nil {
+		return plan.issues, err
+	}
+	if err := plan.merge(); err != nil {
+		return plan.issues, err
+	}
+	if err := plan.publish(); err != nil {
+		return plan.issues, err
+	}
+	a.installMissing(plan)
+	a.restoreAuth(plan)
+	return plan.issues, nil
+}
+
+func (p *syncPlan) readRemote() error {
+	set, err := p.client.ReadSnapshots(p.ctx, p.password)
+	if err != nil {
+		return err
+	}
+	p.remote, p.remoteFiles = set.Document, set.Files
+	return nil
+}
+
+func (p *syncPlan) buildLocal() error {
+	p.byID = map[string]*plugin.Plugin{}
+	p.snapshots = map[string]*davsync.Auth{}
+	p.local = davsync.Document{Version: 1}
+	for _, installed := range p.plugins {
+		id := installed.Info().ID
+		entry := davsync.Entry{ID: id}
+		p.byID[id] = installed
+		if o := installed.Origin(); o != nil {
+			entry.Repo, entry.Version = o.Repo, o.Version
+		}
+		if entry.Repo == "" || entry.Version == "" {
+			p.issues = append(p.issues, Tf("%s: local plugin cannot be installed on other devices", id))
+		} else {
+			auth, err := installed.ExportAuth() // also records a fresh revision; see its doc
+			if err != nil {
+				return fmt.Errorf("%s: authentication snapshot failed", id)
+			}
+			entry.Auth = auth
+		}
+		p.snapshots[id] = entry.Auth
+		p.local.Entries = append(p.local.Entries, entry)
+	}
+	return nil
+}
+
+func (p *syncPlan) merge() error {
+	merged, err := davsync.Merge(p.remote, p.local)
+	if err != nil {
+		return err
+	}
+	// Reject incoming fields before uploading anything or changing local state.
+	for _, e := range merged.Entries {
+		installed := p.byID[e.ID]
+		if installed == nil || e.Auth == nil || davsync.Digest(e.Auth) == davsync.Digest(p.snapshots[e.ID]) {
+			continue
+		}
+		if err := installed.ValidateAuth(e.Auth); err != nil {
+			return fmt.Errorf("%s: %w", e.ID, err)
+		}
+	}
+	p.merged = merged
+	return nil
+}
+
+func (p *syncPlan) publish() error {
+	if davsync.Digest(p.merged) == davsync.Digest(p.remote) && len(p.remoteFiles) > 0 {
+		return nil
+	}
+	sealed, err := davsync.Seal(p.merged, p.password)
+	if err != nil {
+		return err
+	}
+	_, err = p.client.WriteSnapshot(p.ctx, p.device, sealed, p.remoteFiles)
+	return err
+}
+
+// installMissing fetches, at the recorded version, each plugin the server
+// lists and this device lacks. Failures become issues for a later retry;
+// none stops the sync. A plugin just installed may still hold sign-in data of
+// its own from an earlier installation: that is left for the next merge
+// rather than overwritten here.
+func (a *app) installMissing(plan *syncPlan) {
+	for _, e := range plan.merged.Entries {
+		if plan.byID[e.ID] != nil {
+			continue
+		}
+		if e.Repo == "" || e.Version == "" {
+			plan.issues = append(plan.issues, Tf("%s: local plugin cannot be installed on other devices", e.ID))
+			continue
+		}
+		installed, err := a.installRecorded(plan.ctx, e)
+		if err != nil {
+			plan.issues = append(plan.issues, Tf("%s: plugin installation failed; will retry", e.ID))
+			continue
+		}
+		plan.byID[e.ID] = installed
+		existing, err := installed.ExportAuth()
+		if err != nil || existing != nil {
+			plan.issues = append(plan.issues, Tf("%s: retained local sign-in will merge on the next sync", e.ID))
+			continue
+		}
+		plan.snapshots[e.ID] = nil
+	}
+}
+
+// installRecorded downloads one plugin, checks that what arrived is what was
+// recorded, and registers it on the UI thread without leaving the page.
+func (a *app) installRecorded(ctx context.Context, e davsync.Entry) (*plugin.Plugin, error) {
+	pending, err := syncFetchVersion(ctx, e.Repo, e.Version, pluginsDir())
+	if err != nil {
+		return nil, err
+	}
+	defer pending.Discard()
+	if pending.Manifest.ID != e.ID || !strings.EqualFold(pending.Repo, e.Repo) || pending.Version != e.Version {
+		return nil, errors.New("downloaded plugin identity does not match")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var installed *plugin.Plugin
+	err = a.onSyncUI(ctx, func() error {
+		if err := pending.Install(pluginsDir()); err != nil {
+			return err
+		}
+		if err := a.pluginInstalled(e.ID); err != nil {
+			return err
+		}
+		for _, candidate := range a.plugins {
+			if candidate.Info().ID == e.ID {
+				installed = candidate
+				return nil
+			}
+		}
+		return errors.New("installed plugin was not registered")
+	})
+	return installed, err
+}
+
+// restoreAuth applies each sign-in newer than this device's own. A plugin
+// whose installed version differs from the recorded one is skipped, so old
+// credentials are never injected into unknown newer code; a sign-out is
+// still honoured, as it removes rather than adds.
+func (a *app) restoreAuth(plan *syncPlan) {
+	for _, e := range plan.merged.Entries {
+		if err := plan.ctx.Err(); err != nil {
+			return
+		}
+		installed := plan.byID[e.ID]
+		if installed == nil || e.Auth == nil || davsync.Digest(e.Auth) == davsync.Digest(plan.snapshots[e.ID]) {
+			continue
+		}
+		o := installed.Origin()
+		if o == nil || !strings.EqualFold(o.Repo, e.Repo) || (o.Version != e.Version && !e.Auth.SignedOut) {
+			plan.issues = append(plan.issues, Tf("%s: sign-in skipped because plugin versions differ", e.ID))
+			continue
+		}
+		var view *library
+		var accountEpoch uint64
+		if err := a.onSyncUI(plan.ctx, func() error {
+			for _, lib := range a.allLibs {
+				if pluginOf(lib) == installed {
+					view, accountEpoch = lib, lib.accountEpoch
+					break
+				}
+			}
+			return nil
+		}); err != nil {
+			return
+		}
+		if err := installed.ImportAuth(e.Auth, plan.snapshots[e.ID]); err != nil {
+			plan.issues = append(plan.issues, Tf("%s: sign-in restore failed; will retry", e.ID))
+			continue
+		}
+		account, err := a.verifiedAccount(installed, e.Auth.SignedOut)
+		if e.Auth.SignedOut == false && err != nil {
+			plan.issues = append(plan.issues, Tf("%s: sign in again to verify this account", e.ID))
+		}
+		if err := a.onSyncUI(plan.ctx, func() error { a.syncAccountRestored(installed, account, view, accountEpoch); return nil }); err != nil {
+			return
+		}
+	}
+}
+
+// verifiedAccount asks the plugin who is signed in after an import. A plugin
+// may answer from a cache, so this is not proof the server still accepts the
+// credentials; it only shows the plugin took them.
+func (a *app) verifiedAccount(installed *plugin.Plugin, signedOut bool) (*music.Account, error) {
+	if signedOut {
+		return nil, nil
+	}
+	return installed.Account()
+}
+
+// Replace the view model so late account/personal-data callbacks belong to the
+// old model. Keep the route, active source, player, queue and presentation intact.
+func (a *app) syncAccountRestored(p *plugin.Plugin, account *music.Account, view *library, epoch uint64) {
+	for i, old := range a.allLibs {
+		if pluginOf(old) == p {
+			if old != view || old.accountEpoch != epoch {
+				return
+			}
+			lib := newLibrary(p)
+			lib.account = account
+			lib.accountAsked = true
+			lib.needsSignIn = account == nil
+			a.allLibs[i] = lib
+			if a.library == old {
+				a.library = lib
+			}
+			a.enabledChanged()
+			if account != nil {
+				a.loadMine(lib)
+				a.loadHome(lib)
+				if a.route.src == lib.id {
+					a.load(a.route)
+				}
+			}
+			return
+		}
+	}
+}
+
+func (a *app) webDAVBlocksPluginChange() bool {
+	if !a.dav.busy {
+		return false
+	}
+	a.toast = T("Wait for WebDAV sync to finish, or cancel it in Cloud Sync")
+	return true
+}

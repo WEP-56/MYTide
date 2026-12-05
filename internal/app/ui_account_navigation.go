@@ -78,5 +78,8 @@ func (a *app) accountNavigation(c *ui.Context) {
 		if a.menuItem(c, iconSettings, T("Settings"), "Ctrl+,").Clicked() {
 			a.openSettings()
 		}
+		if a.menuItem(c, iconCloud, T("Cloud Sync"), "").Clicked() {
+			a.open(route{page: pageCloudSync})
+		}
 	})
 }

@@ -51,10 +51,14 @@ func (a *app) loadAccount(lib *library) {
 		return
 	}
 	lib.accountBusy = true
+	epoch := lib.accountEpoch
 	go func() {
 		acc, err := lib.src.Account()
 		a.post(func() {
 			lib.accountBusy = false
+			if epoch != lib.accountEpoch {
+				return
+			}
 			first := !lib.accountAsked
 			lib.accountAsked = true
 			if err != nil {
@@ -109,6 +113,7 @@ func (a *app) startSignIn() {
 		return
 	}
 	d.waiting, d.err, d.last = true, "", d.err
+	lib.accountEpoch++
 	d.prompt, d.qr = music.SignInPrompt{}, nil
 	d.asked = time.Time{}
 	gen := d.gen
@@ -143,6 +148,7 @@ func (a *app) startSignIn() {
 			}
 			lib.account = acc
 			a.afterAccount(lib)
+			a.scheduleWebDAV()
 			// Signed in to another source from the settings: that's the one they're
 			// after. One finishing after they closed the dialog doesn't move them.
 			if current && a.library != lib {
@@ -169,11 +175,14 @@ func (a *app) signInPrompted(prompt music.SignInPrompt) {
 
 // signOut signs out of a source.
 func (a *app) signOut(lib *library) {
+	lib.accountEpoch++
 	lib.account = nil
 	a.afterAccount(lib)
 	go func() {
 		if err := lib.src.SignOut(); err != nil {
 			a.post(func() { a.actionFailed(lib, err, T("Couldn't sign out")) })
+		} else {
+			a.post(a.scheduleWebDAV)
 		}
 	}()
 }

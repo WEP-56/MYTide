@@ -112,6 +112,54 @@ func mobileSettled(tt *ui.Tester) {
 	}
 }
 
+func TestMobileBackReturnsHomeWithoutWalkingHistory(t *testing.T) {
+	for _, input := range []string{"android-escape", "back-key", "toolbar"} {
+		t.Run(input, func(t *testing.T) {
+			a := newTestApp()
+			a.pl.Cue([]music.Track{song("1", "Still playing")})
+			a.choosePane(paneStage)
+			a.open(route{page: pageSettings})
+			a.open(route{page: pageSearch})
+			if len(a.history) == 0 {
+				t.Fatal("test needs nested page history")
+			}
+			tt := ui.NewTester(a.view, 360, 780)
+			mobileSettled(tt)
+			switch input {
+			case "android-escape":
+				// MyGo dispatches Android's system back as Escape first.
+				tt.Key(0, ui.KeyEscape)
+			case "back-key":
+				tt.Key(0, ui.KeyBack)
+			case "toolbar":
+				if err := tt.Click(T("Back")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mobileSettled(tt)
+			if a.mobilePage || !a.nowPlaying || len(a.history) != 0 || len(a.forward) != 0 {
+				t.Fatal("back walked desktop history instead of returning to listening")
+			}
+			if a.npPane != paneStage || a.pl.Current().ID != "1" {
+				t.Fatal("returning home changed mode or song")
+			}
+			for _, pane := range []int{paneLyrics, paneStage} {
+				a.choosePane(pane)
+				mobileSettled(tt)
+				before := a.route
+				for i := 0; i < 3; i++ {
+					tt.Key(0, ui.KeyEscape)
+					tt.Key(0, ui.KeyBack)
+					mobileSettled(tt)
+				}
+				if a.mobilePage || !a.nowPlaying || a.route != before || a.npPane != pane || a.pl.Current().ID != "1" {
+					t.Fatal("back on home changed the listening surface")
+				}
+			}
+		})
+	}
+}
+
 // Browsing another source must not relabel the playing song. The shortcut
 // opens a full search page, whose mini player stays usable with a long title.
 func TestMobileHomeSearchAndMini(t *testing.T) {
@@ -212,6 +260,16 @@ func TestMobileAccountActions(t *testing.T) {
 	mobileSettled(tt)
 	if !a.mobilePage || a.route.page != pageSettings || a.mobile.sheetOpen {
 		t.Fatal("app menu did not open full-screen settings")
+	}
+	a.mobileOpen("manage")
+	mobileSettled(tt)
+	a.dav.loaded = true
+	if err := tt.Click(T("Cloud Sync")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if !a.mobilePage || a.route.page != pageCloudSync || a.mobile.sheetOpen {
+		t.Fatal("cloud sync did not open its independent mobile page")
 	}
 }
 

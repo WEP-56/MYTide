@@ -50,6 +50,7 @@ type Origin struct {
 
 // Release is what a repository offers to install.
 type Release struct {
+	ctx     context.Context // optional cancellation for background synchronization
 	Repo    string
 	Version string // the tag, or the commit
 	url     string // of the archive
@@ -171,12 +172,16 @@ func withToken() bool { return !tokenRefused.Load() && githubToken() != "" }
 // token, which goes nowhere else. One GitHub refuses is dropped, and the request
 // sent again without it.
 func githubSend(url, accept string) (*http.Response, error) {
+	return githubSendContext(context.Background(), url, accept)
+}
+
+func githubSendContext(ctx context.Context, url, accept string) (*http.Response, error) {
 	token := ""
 	if strings.HasPrefix(url, githubAPI+"/") && withToken() {
 		token = githubToken()
 	}
 	for {
-		req, err := http.NewRequest("GET", url, nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -199,7 +204,11 @@ func githubSend(url, accept string) (*http.Response, error) {
 }
 
 func githubGet(path string, out any) (status int, err error) {
-	res, err := githubSend(githubAPI+path, "application/vnd.github+json")
+	return githubGetContext(context.Background(), path, out)
+}
+
+func githubGetContext(ctx context.Context, path string, out any) (status int, err error) {
+	res, err := githubSendContext(ctx, githubAPI+path, "application/vnd.github+json")
 	if err != nil {
 		return 0, err
 	}
@@ -323,7 +332,11 @@ func pending(dir string, into func(tmp string) (*Pending, error)) (*Pending, err
 
 func fetchInto(rel *Release, tmp string) (*Pending, error) {
 	archive := filepath.Join(tmp, "archive.zip")
-	if err := download(rel.url, archive); err != nil {
+	ctx := rel.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := downloadContext(ctx, rel.url, archive); err != nil {
 		return nil, err
 	}
 	unpacked := filepath.Join(tmp, "unpacked")
@@ -453,13 +466,17 @@ func copyFile(from, to string, perm os.FileMode, limit int64) (int64, error) {
 }
 
 func download(url, path string) error {
+	return downloadContext(context.Background(), url, path)
+}
+
+func downloadContext(ctx context.Context, url, path string) error {
 	// An asset from the API comes as itself with this, and as its description
 	// without; a zipball refuses it.
 	accept := ""
 	if strings.Contains(url, "/releases/assets/") {
 		accept = "application/octet-stream"
 	}
-	res, err := githubSend(url, accept)
+	res, err := githubSendContext(ctx, url, accept)
 	if err != nil {
 		return err
 	}

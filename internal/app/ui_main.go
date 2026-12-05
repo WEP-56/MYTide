@@ -544,6 +544,8 @@ func (a *app) content(c *ui.Context) {
 		a.libraryPage(c)
 	case pageSettings:
 		a.embeddedSettingsPage(c)
+	case pageCloudSync:
+		a.cloudSyncPage(c)
 	case pagePlaylist:
 		a.playlistPage(c)
 	case pageSearch:

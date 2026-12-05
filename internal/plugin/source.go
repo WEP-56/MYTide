@@ -29,14 +29,31 @@ func (p *Plugin) stampBrowse(b *music.Browse) {
 }
 
 func (p *Plugin) SignIn() (*music.Account, error) {
+	p.authSession.Lock()
+	defer p.authSession.Unlock()
 	var a music.Account
 	if err := p.callWithin(signInTimeout, "signIn", nil, &a); err != nil {
+		return nil, err
+	}
+	p.authGate.Lock()
+	defer p.authGate.Unlock()
+	if err := p.recordAuthEvent(false); err != nil {
 		return nil, err
 	}
 	return &a, nil
 }
 
-func (p *Plugin) SignOut() error { return p.call("signOut", nil, nil) }
+func (p *Plugin) SignOut() error {
+	p.authSession.Lock()
+	defer p.authSession.Unlock()
+	p.authGate.Lock()
+	defer p.authGate.Unlock()
+	if err := p.callWithinLocked(callTimeout, "signOut", nil, nil); err != nil {
+		return err
+	}
+	// Also clears credentials a plugin's signOut may forget, such as refresh tokens.
+	return p.recordAuthEvent(true)
+}
 
 // Account is who is signed in, or nil if nobody is.
 func (p *Plugin) Account() (*music.Account, error) {

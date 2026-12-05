@@ -134,6 +134,7 @@ type Manifest struct {
 	MinAppVersion  string           `json:"minAppVersion,omitempty"`
 	Permissions    Permissions      `json:"permissions"`
 	RequestHeaders []RequestHeaders `json:"requestHeaders,omitempty"`
+	AuthSync       *AuthSync        `json:"authSync,omitempty"`
 }
 
 // appVersion is the app's version, which the app sets. With none, as when
@@ -168,6 +169,10 @@ type Plugin struct {
 	// runs at a time and none outlives a Close. It isn't mu: the module's top
 	// level runs as it starts, and the host functions it calls take mu.
 	starting sync.Mutex
+	// authGate prevents imports and explicit account changes from overlapping calls.
+	authGate     sync.RWMutex
+	authSession  sync.Mutex // serializes explicit login/logout/import, without blocking playback during QR login
+	storageEpoch uint64     // guarded by mu; invalidates callbacks from old runtimes
 
 	mu       sync.Mutex // guards what follows
 	settings map[string]string
@@ -374,10 +379,11 @@ func (p *Plugin) Close() {
 
 // vm is a running plugin: only its loop's goroutine touches the runtime.
 type vm struct {
-	rt     *moejs.Runtime
-	loop   *eventloop.Loop
-	api    *webapi.API
-	helper moejs.Value // calls an export and reports how it went
+	storageEpoch uint64
+	rt           *moejs.Runtime
+	loop         *eventloop.Loop
+	api          *webapi.API
+	helper       moejs.Value // calls an export and reports how it went
 
 	inFlight int // on the loop: calls not answered yet
 
@@ -460,12 +466,13 @@ func (p *Plugin) start() (*vm, error) {
 	}
 	p.mu.Lock()
 	web := p.webOptions()
+	epoch := p.storageEpoch
 	p.mu.Unlock()
 	api, err := webapi.Install(loop, web)
 	if err != nil {
 		return nil, err
 	}
-	v := &vm{rt: rt, loop: loop, api: api, programs: map[*program]bool{}}
+	v := &vm{rt: rt, loop: loop, api: api, programs: map[*program]bool{}, storageEpoch: epoch}
 	if err := p.installHost(v); err != nil {
 		api.Close()
 		return nil, err
@@ -582,6 +589,12 @@ func (p *Plugin) call(method string, params, out any) error {
 }
 
 func (p *Plugin) callWithin(timeout time.Duration, method string, params, out any) error {
+	p.authGate.RLock()
+	defer p.authGate.RUnlock()
+	return p.callWithinLocked(timeout, method, params, out)
+}
+
+func (p *Plugin) callWithinLocked(timeout time.Duration, method string, params, out any) error {
 	if !p.exports[method] {
 		return music.ErrUnsupported
 	}

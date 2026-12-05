@@ -93,7 +93,7 @@ func (p *Plugin) installHost(v *vm) error {
 		"storage": map[string]any{
 			"get":    moejs.NativeFunc(p.storageGet(v)),
 			"set":    moejs.NativeFunc(p.storageSet(v)),
-			"remove": moejs.NativeFunc(p.storageRemove),
+			"remove": moejs.NativeFunc(p.storageRemove(v)),
 		},
 		// language answers the listener's, as the app speaks it: en or zh-CN.
 		// It changes as they change it, without the plugin starting over.
@@ -175,6 +175,10 @@ func (p *Plugin) storageSet(v *vm) native {
 			return moejs.Undefined(), err
 		}
 		p.mu.Lock()
+		if v.storageEpoch != p.storageEpoch {
+			p.mu.Unlock()
+			return moejs.Undefined(), errors.New("authentication changed")
+		}
 		p.storage[moejs.Arg(args, 0).String()] = raw
 		err = p.writeJSON("storage.json", p.storage)
 		p.mu.Unlock()
@@ -182,11 +186,16 @@ func (p *Plugin) storageSet(v *vm) native {
 	}
 }
 
-func (p *Plugin) storageRemove(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	delete(p.storage, moejs.Arg(args, 0).String())
-	return moejs.Undefined(), p.writeJSON("storage.json", p.storage)
+func (p *Plugin) storageRemove(v *vm) native {
+	return func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if v.storageEpoch != p.storageEpoch {
+			return moejs.Undefined(), errors.New("authentication changed")
+		}
+		delete(p.storage, moejs.Arg(args, 0).String())
+		return moejs.Undefined(), p.writeJSON("storage.json", p.storage)
+	}
 }
 
 // waitForRedirect is the end of a browser sign-in: it listens on this machine

@@ -85,6 +85,7 @@ const pluginCheckEvery = 24 * time.Hour
 
 // pluginInstaller is what's going on with installing plugins.
 type pluginInstaller struct {
+	removing int
 	// open is whether the dialog shows: asking for a repository, with github,
 	// or about a plugin on its way, or what went wrong with one.
 	open, github bool
@@ -223,6 +224,9 @@ func installError(err error) string {
 
 // confirmInstall installs the plugin the listener allowed.
 func (a *app) confirmInstall() {
+	if a.webDAVBlocksPluginChange() {
+		return
+	}
 	in := &a.installer
 	pending := in.pending
 	if pending == nil {
@@ -277,6 +281,7 @@ func pluginOf(lib *library) *plugin.Plugin {
 // pluginInstalled takes in what was just installed: a new plugin, or a new
 // version of one, which takes its place without opening the app again.
 func (a *app) pluginInstalled(id string) error {
+	defer a.scheduleWebDAV()
 	in := &a.installer
 	delete(a.settings.PluginUpdates, id)
 	a.settings.save()
@@ -316,6 +321,9 @@ func (a *app) pluginInstalled(id string) error {
 // removePlugin takes a plugin out, what it keeps of its own staying for if it
 // comes back. The last one on stays, as there would be nothing to show.
 func (a *app) removePlugin(lib *library) {
+	if a.webDAVBlocksPluginChange() {
+		return
+	}
 	p := pluginOf(lib)
 	if p == nil || (len(a.libs) == 1 && a.libs[0] == lib) {
 		return
@@ -329,10 +337,12 @@ func (a *app) removePlugin(lib *library) {
 	delete(a.settings.PluginUpdates, lib.id)
 	delete(a.installer.found, lib.id)
 	a.settings.save()
+	a.installer.removing++
 	go func() {
 		if err := p.Remove(trashItem); err != nil {
 			log.Printf("removing plugin %s: %v", lib.id, err)
 		}
+		a.post(func() { a.installer.removing--; a.scheduleWebDAV() })
 	}()
 	a.redraw()
 }
@@ -435,6 +445,9 @@ func (a *app) checkPluginUpdate(lib *library) {
 // updatePlugin installs the new version of a plugin. One that asks for more than
 // the listener allowed asks them again, first.
 func (a *app) updatePlugin(lib *library) {
+	if a.webDAVBlocksPluginChange() {
+		return
+	}
 	p := pluginOf(lib)
 	if p == nil {
 		return

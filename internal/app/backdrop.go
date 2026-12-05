@@ -11,23 +11,10 @@ import (
 	"mygo-music/internal/player"
 )
 
-// The backdrop of Now Playing paints the cover's colors behind it, as
-// a full-screen player does: a deep gradient of its main color, lighter at
-// the top, with the cover itself, blurred, faintly through it. It stays
-// still, so it is painted once a song, into a small canvas an eighth of the
-// window across, which shows scaled up as smooth as it is: what moves over
-// it then draws one image under it.
-//
-// The experimental fog (settings.Fog) makes it alive, as a mobile player's
-// player's is: fog of the cover's color, billowing as it rises slowly
-// through a deep shade of it, with specks of dust glinting in it, brighter
-// and thicker with the bass. A shader paints it into a canvas, half the
-// window across on the GPU, thirty times a second while the music plays;
-// the CPU paints it still. Paused, the fog glides to a stop, and the
-// canvas stays as it is.
-//
-// Another song's backdrop fades in over the last one's, which stays as it
-// was, in a canvas of its own, until it is gone.
+// Dynamic backgrounds share a 30 Hz, half-resolution canvas on the GPU.
+// Pausing eases the drift to a stop; without acceleration the smaller canvas
+// is painted just once. A change of artwork, tint or style fades over a snapshot
+// rather than keeping two programs animating at the same time.
 
 // fogSource paints the fog: noise of five octaves, warped by noise of
 // its own so that it billows rather than slides, rising with Time, Fog
@@ -114,7 +101,7 @@ type backdropCache struct {
 	fadeAt time.Time  // when it began to
 	art    *artwork
 	tint   ui.Color
-	fog    bool
+	style  string
 	at     time.Time // when it was painted
 	drift  float64   // the clouds' time, in seconds, which stops on pause
 	speed  float64   // how fast drift goes: 1 playing, 0 paused
@@ -122,16 +109,16 @@ type backdropCache struct {
 	last   time.Time
 }
 
-// backdrop paints the backdrop behind Now Playing, still or fog.
+// backdrop paints the selected dynamic style; the default is painted by the shell.
 func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 	pl := a.pl
-	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
+	style, still := backdropStyles[a.settings.backdropIndex()], c.Preferences().ReduceMotion
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 		// The CPU, drawing the fog for want of a GPU, paints far fewer
 		// pixels, and those once a song: the fog stays still.
 		gpu := p.Accelerated()
 		div := float32(8)
-		if fog && gpu {
+		if gpu {
 			div = 2
 		}
 		cw, ch := int(r.W/div)+1, int(r.H/div)+1
@@ -142,27 +129,27 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 			}
 		}
 		now := p.Now()
-		if bd.canvas != nil && (bd.art != art || bd.tint != tint) {
-			// Another song: the last one's stays as it was, fading out.
+		changed := bd.art != art || bd.tint != tint || bd.style != style.id
+		if bd.canvas != nil && changed && !still {
+			// Freeze the outgoing song or style until the new one has faded in.
 			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
 		}
-		moving := fog && gpu && !still
+		moving := gpu && !still
+		if still {
+			bd.before = nil
+		}
 		lv, live := pl.Levels()
-		moved := bd.step(now, pl.Playing() && moving, lv, live && moving)
+		moved := moving && bd.step(now, pl.Playing(), lv, live)
 		due := now.Sub(bd.at) >= backdropFrame-2*time.Millisecond
-		if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || moved && due {
+		if bd.canvas == nil || changed || moved && due {
 			if bd.canvas == nil {
 				bd.canvas = ui.NewCanvas(cw, ch)
 			}
-			bd.art, bd.tint, bd.fog, bd.at = art, tint, fog, now
+			bd.art, bd.tint, bd.style, bd.at = art, tint, style.id, now
 			bass := bd.level.group(0, 6)
 			bd.canvas.Draw(p, func(cp *ui.Painter) {
 				box := ui.Rect{W: float32(cw), H: float32(ch)}
-				if fog {
-					drawFog(cp, box, tint, float32(bd.drift), bass)
-				} else {
-					drawBackdrop(cp, box, art, tint)
-				}
+				style.draw(cp, box, tint, float32(bd.drift), bass, bd.level.group(6, 16), bd.level.group(16, player.Bands))
 			})
 		}
 		p.Image(bd.canvas.Bitmap(), r, ui.FillBox)
@@ -201,7 +188,7 @@ func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]floa
 	}
 	bd.drift += bd.speed * dt
 	bd.level.step(now, lv, live)
-	return bd.speed > 0 || bd.level.group(0, 6) > 0.004
+	return bd.speed > 0 || max(bd.level.group(0, 6), bd.level.group(6, 16), bd.level.group(16, player.Bands)) > 0.004
 }
 
 // drawBackdrop paints the still backdrop in r.

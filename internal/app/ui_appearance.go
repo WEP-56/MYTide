@@ -53,9 +53,13 @@ func (a *app) appearanceEffects(c *ui.Context) {
 				a.changed()
 			}
 		})
-		settingsRowView(c, p, T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished."), func() {
-			if ui.Switch(c.Key("fog"), &s.Fog).Label(T("Fog Backdrop")).Changed() {
-				a.changed()
+		settingsRowView(c, p, T("Player Background"), T("Choose the background behind the cover and lyrics."), func() {
+			labels := make([]string, len(backdropStyles))
+			for i, style := range backdropStyles {
+				labels[i] = style.label
+			}
+			if i, ok := choice(c, "backdrop", T("Player Background"), labels, s.backdropIndex()); ok {
+				a.selectBackdrop(i)
 			}
 		})
 	})

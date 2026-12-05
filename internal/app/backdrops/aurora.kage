@@ -1,0 +1,68 @@
+// Three striated curtains hang at different heights over a sparse star field.
+func auroraCurtain(uv vec2, t float, seed float, baseHeight float, amp float, bassBoost float) float {
+	x := uv.x*2.6 + seed*3.7
+
+	wave := sin(x*1.15+t*0.22+seed)*0.11 + sin(x*2.4-t*0.16+seed*2.3)*0.055 + (fbm4(vec2(x*0.75+t*0.06, seed))-0.5)*0.18
+	y := uv.y - (baseHeight + wave*(1.0+0.22*bassBoost))
+
+	below := smoothstep(-0.04, 0.012, -y)
+	tail := exp(-max(0.0, -y) * (3.2 - 0.5*bassBoost))
+	foot := exp(-max(0.0, y) * 26.0)
+	vertical := mix(foot, tail, below)
+
+	rayCoord := uv.x*(9.0+seed*3.0) + fbm4(vec2(uv.x*2.2-t*0.08, seed))*2.4
+	rays := 0.52 + 0.48*vnoise(vec2(rayCoord, uv.y*1.1+t*0.12+seed))
+	shimmer := 0.72 + 0.28*sin(rayCoord*2.4+t*0.75+seed*4.0)
+
+	return vertical * rays * shimmer * amp
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	size := rectSize()
+
+	uv := pos / size
+	t := Time
+
+	skyTop := Deep * 0.34
+	skyMid := Deep * 0.72
+	skyFoot := Deep * 0.44
+	col := mix(skyTop, skyMid, smoothstep(0.0, 0.58, uv.y))
+	col = mix(col, skyFoot, smoothstep(0.58, 1.0, uv.y))
+
+	haze := fbm4(vec2(uv.x*2.0+t*0.03, uv.y*1.8))
+	col += ShiftB * haze * 0.14 * (1.0 - uv.y*0.4)
+
+	starCell := size.y / 28.0
+	sp := pos / starCell
+	sid := floor(sp)
+	sh := hash12(sid + vec2(17.3, 41.9))
+	if sh > 0.945 && uv.y < 0.72 {
+		sat := hash22(sid+vec2(4.1, 9.7))*0.76 + 0.12
+		sd := length((fract(sp)-sat)*starCell) / max(starCell*0.045, 0.65)
+		tw := 0.45 + 0.55*sin(t*(1.1+sh*2.2)+sh*60.0)
+		fadeY := (1.0 - smoothstep(0.12, 0.72, uv.y))
+		col += Glow * exp(-sd*sd) * tw * fadeY * 0.42
+	}
+
+	c1 := auroraCurtain(uv, t*0.95, 1.1, 0.58, 0.92, Bass)
+	c2 := auroraCurtain(uv, t*0.72, 3.4, 0.44, 0.72, Mid)
+	c3 := auroraCurtain(uv, t*1.15, 6.2, 0.68, 0.55, Bass*0.8+Treble*0.3)
+
+	col1 := mix(ShiftA, Fog, smoothstep(0.25, 0.65, uv.y))
+	col2 := mix(Fog, ShiftB, smoothstep(0.15, 0.55, uv.y))
+	col3 := mix(Glow, ShiftA, 0.65)
+
+	pulse := 0.88 + 0.30*Bass
+	aurora := col1*c1*0.72 + col2*c2*0.58 + col3*c3*0.42
+
+	col += aurora * pulse * 0.70
+
+	vignette := length((uv - vec2(0.52, 0.46)) * vec2(1.05, 1.25))
+	col *= 1.06 - 0.44*smoothstep(0.25, 0.92, vignette)
+
+	col *= 1.0 - 0.24*smoothstep(0.72, 1.0, uv.y)
+
+	col = legible(col, 0.42, 5.0)
+	col += dither(vec2(pos.x, size.y-pos.y))
+	return vec4(clamp(col, 0.0, 1.0), 1.0)
+}

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
 	"image"
 	"image/draw"
 	"os"
@@ -77,4 +79,35 @@ func TestBackdropDriftFrames(t *testing.T) {
 		draw.Draw(out, image.Rect(0, i*h, r.Bounds().Dx(), (i+1)*h), r, image.Point{}, draw.Src)
 	}
 	saveFrame(t, dir, "drift.png", out)
+}
+
+// The explicit picker wins over legacy settings. Unknown styles never reach the shader renderer.
+func TestBackdropPreferences(t *testing.T) {
+	for _, tc := range []struct{ saved, want string }{
+		{`{}`, "default"}, {`{"fog":true}`, "fog"}, {`{"fog":true,"backdrop":"default"}`, "default"}, {`{"fog":true,"backdrop":"nebula"}`, "nebula"}, {`{"backdrop":"unknown"}`, "default"},
+	} {
+		var s settings
+		if err := json.Unmarshal([]byte(tc.saved), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := backdropStyles[s.backdropIndex()].id; got != tc.want {
+			t.Errorf("%s: got %s, want %s", tc.saved, got, tc.want)
+		}
+	}
+}
+
+func TestBackdropPrograms(t *testing.T) {
+	for _, style := range backdropStyles[2:] {
+		t.Run(style.id, func(t *testing.T) {
+			paint := func(drift float32) *image.RGBA {
+				return ui.NewTester(func(c *ui.Context) {
+					ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { style.draw(p, r, ui.RGB(56, 127, 191), drift, 0.4, 0.3, 0.2) })
+				}, 40, 24).Image()
+			}
+			a, b := paint(1), paint(4)
+			if bytes.Equal(a.Pix, b.Pix) {
+				t.Fatal("background produced identical frames")
+			}
+		})
+	}
 }

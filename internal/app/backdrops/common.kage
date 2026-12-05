@@ -1,0 +1,69 @@
+package main
+
+var Time float
+var Bass float
+var Mid float
+var Treble float
+var Deep vec3
+var Fog vec3
+
+var ShiftA vec3
+var ShiftB vec3
+var Glow vec3
+
+func hash12(p vec2) float {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123)
+}
+
+func hash22(p vec2) vec2 {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))
+	return fract(sin(p) * 43758.5453123)
+}
+
+func vnoise(p vec2) float {
+	i := floor(p)
+	f := fract(p)
+	u := f * f * (3.0 - 2.0*f)
+	a := hash12(i)
+	b := hash12(i + vec2(1.0, 0.0))
+	c := hash12(i + vec2(0.0, 1.0))
+	d := hash12(i + vec2(1.0, 1.0))
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y)
+}
+
+func fbm5(p vec2) float {
+	v := 0.0
+	amp := 0.5
+	for i := 0; i < 5; i++ {
+		v += amp * vnoise(p)
+		p = p*2.03 + vec2(1.7, 9.2)
+		amp *= 0.5
+	}
+	return v
+}
+
+func fbm4(p vec2) float {
+	v := 0.0
+	amp := 0.5
+	rot := mat2(0.80, -0.60, 0.60, 0.80)
+	for i := 0; i < 4; i++ {
+		v += amp * vnoise(p)
+		p = rot*p*2.04 + vec2(3.1, 5.7)
+		amp *= 0.5
+	}
+	return v
+}
+
+func dither(fragCoord vec2) float {
+	return (hash12(fragCoord+fract(Time*0.17)) - 0.5) / 255.0
+}
+
+func legible(c vec3, knee float, ratio float) vec3 {
+	l := dot(c, vec3(0.2126, 0.7152, 0.0722))
+	if l <= knee {
+		return c
+	}
+	over := l - knee
+	nl := knee + over/(1.0+over*ratio)
+	return c * (nl / max(l, 0.0001))
+}

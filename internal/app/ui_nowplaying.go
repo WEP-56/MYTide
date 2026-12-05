@@ -174,7 +174,7 @@ func (a *app) nowPlayingView(c *ui.Context, pointerIn bool) {
 		// Its colors, still or as fog, behind everything.
 		bloom := ui.Box(c.Key("bloom")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough()
 		bloom.Children(func() {
-			if a.settings.Fog {
+			if a.settings.backdropIndex() != 0 {
 				a.backdrop(c, shown, tint)
 				return
 			}

@@ -70,10 +70,9 @@ type settings struct {
 	// the lyrics (quietComment), for a source with comments: the listener
 	// turns it on.
 	HotComments bool `json:"hotComments"`
-	// Fog fills Now Playing's backdrop with fog of the cover's color,
-	// rising and swelling with the bass: an experiment the listener turns
-	// on.
-	Fog bool `json:"fog"`
+	// Fog reads the legacy smoke-background switch when no style was saved.
+	Fog      bool   `json:"fog,omitempty"`
+	Backdrop string `json:"backdrop,omitempty"`
 	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
 	// it is always in the notification area.
 	AppIcon string `json:"appIcon"`

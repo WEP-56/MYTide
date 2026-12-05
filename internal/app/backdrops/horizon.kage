@@ -1,0 +1,49 @@
+// Five velvet ridges overlap from treble-driven distance to bass-driven foreground.
+func crest(x float, t float, baseY float, freq float, amp float, speed float, phase float, energy float) float {
+	w := sin(x*freq+t*speed+phase)*amp + sin(x*freq*2.3-t*speed*0.7+phase*1.9)*amp*0.34 + (vnoise(vec2(x*freq*0.55+t*speed*0.28+phase, phase*0.7))-0.5)*amp*1.1
+	return baseY + w*(1.0+0.4*energy)
+}
+
+func dune(col vec3, uv vec2, t float, baseY float, freq float, amp float, speed float, phase float, energy float, body vec3, rimCol vec3, velvet float) vec3 {
+	y := crest(uv.x, t, baseY, freq, amp, speed, phase, energy)
+	dy := uv.y - y
+	inside := smoothstep(-0.0022, 0.0022, dy)
+
+	sheet := body * (1.0 - 0.28*smoothstep(0.0, 0.3, dy)) * velvet
+	rim := exp(-max(dy, 0.0) * 46.0)
+	haze := exp(-max(-dy, 0.0) * 22.0)
+	col = mix(col, sheet, inside)
+	col += rimCol * rim * inside * (0.10 + 0.09*energy)
+	col += rimCol * haze * (1.0 - inside) * 0.045
+	return col
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	size := rectSize()
+
+	uv := pos / size
+	t := Time * 0.8
+
+	col := mix(Deep*0.40, Deep*0.80, smoothstep(0.0, 0.60, uv.y))
+
+	horizon := 0.57
+	glow := exp(-abs(uv.y-horizon)*5.0) * (1.0 - 0.5*abs(uv.x-0.55))
+	col += mix(Fog, ShiftA, 0.35) * glow * (0.14 + 0.05*Bass)
+
+	velvet := 0.965 + 0.07*vnoise(pos/2.4)
+
+	rimFar := mix(Fog, Glow, 0.30)
+	rimNear := mix(Fog, ShiftA, 0.50)
+	col = dune(col, uv, t, 0.575, 4.2, 0.030, 0.30, 0.4, Treble, mix(Deep, Fog, 0.34), rimFar, velvet)
+	col = dune(col, uv, t, 0.635, 3.6, 0.038, 0.26, 2.1, Treble*0.5+Mid*0.5, mix(Deep, Fog, 0.24), rimFar, velvet)
+	col = dune(col, uv, t, 0.700, 3.0, 0.046, 0.22, 3.8, Mid, mix(Deep, Fog, 0.14), rimFar, velvet)
+	col = dune(col, uv, t, 0.775, 2.4, 0.054, 0.18, 5.2, Mid*0.4+Bass*0.6, Deep*0.78, rimNear, velvet)
+	col = dune(col, uv, t, 0.860, 1.9, 0.050, 0.15, 1.5, Bass, Deep*0.52, rimNear, velvet)
+
+	g := length((uv - vec2(0.5, 0.5)) * vec2(1.0, 1.1))
+	col *= 1.04 - 0.36*smoothstep(0.35, 0.95, g)
+	col = legible(col, 0.40, 5.0)
+
+	col += dither(vec2(pos.x, size.y-pos.y))
+	return vec4(clamp(col, 0.0, 1.0), 1.0)
+}

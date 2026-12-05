@@ -180,8 +180,13 @@ func (a *app) mobileTrack(c *ui.Context, tr *music.Track, active bool, w, h floa
 		p.Fill(ui.Rect{X: r.X - r.W*.3, Y: r.Y + r.H - r.W*.65, W: r.W * .98, H: r.W * .98}, white.Alpha(.065), r.W*.49)
 	})
 	box.Children(func() {
-		if active && tr != nil && a.settings.Fog {
-			a.backdrop(c, a.art.get(sized(tr.Album.ImageURL, 600), true), bg)
+		if active && tr != nil && a.settings.backdropIndex() != 0 {
+			art := a.art.get(sized(tr.Album.ImageURL, 600), true)
+			tint := bg
+			if art != nil && !art.failed {
+				tint = art.tint
+			}
+			a.backdrop(c, art, tint)
 		}
 		if tr == nil {
 			ui.Column(c).Fill().Center().Gap(18).Children(func() {

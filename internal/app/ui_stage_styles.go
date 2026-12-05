@@ -47,6 +47,14 @@ func (a *app) stageStyleButton(c *ui.Context) {
 			a.settings.StageSparks = !a.settings.StageSparks
 			a.settings.save()
 		}
+		m.Separator()
+		m.Submenu(T("Player Background"), func(m *ui.Menu) {
+			for i, style := range backdropStyles {
+				if m.Item(T(style.label)).Checked(i == a.settings.backdropIndex()).Chosen() {
+					a.selectBackdrop(i)
+				}
+			}
+		})
 	})
 }
 

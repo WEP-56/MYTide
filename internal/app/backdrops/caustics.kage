@@ -1,0 +1,80 @@
+// Two softened Voronoi webs refract the light under a slowly moving surface.
+func nearest2(p vec2, t float) vec2 {
+	n := floor(p)
+	f := fract(p)
+	f1 := 8.0
+	f2 := 8.0
+	for j := -1; j <= 1; j++ {
+		for i := -1; i <= 1; i++ {
+			g := vec2(float(i), float(j))
+			o := hash22(n + g)
+			o = 0.5 + 0.40*sin(t+6.2831*o)
+			r := g + o - f
+			d := dot(r, r)
+			if d < f1 {
+				f2 = f1
+				f1 = d
+			} else if d < f2 {
+				f2 = d
+			}
+		}
+	}
+	return sqrt(vec2(f1, f2))
+}
+
+func caustic(p vec2, t float, width float) float {
+	F := nearest2(p, t)
+	edge := F.y - F.x
+	line := 1.0 - smoothstep(0.0, width, edge)
+	return line * line
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	size := rectSize()
+
+	uv := pos / size
+	p := (pos - 0.5*size) / size.y
+	t := Time
+
+	surface := mix(Deep*1.25, ShiftB*0.9, 0.3)
+	col := mix(surface, Deep*0.80, smoothstep(0.0, 0.5, uv.y))
+	col = mix(col, Deep*0.42, smoothstep(0.5, 1.0, uv.y))
+
+	swell := vec2(
+		fbm4(p*1.2+vec2(t*0.05, -t*0.03)),
+		fbm4(p*1.2+vec2(-t*0.04, t*0.045)+4.2)) - 0.5
+	wp := p + swell*(0.22+0.06*Bass) + vec2(t*0.02, -t*0.012)
+
+	broad := 0.5 * (caustic(wp*4.2, t*0.55, 0.30) + caustic(wp*4.2+vec2(0.035, 0.02), t*0.55, 0.30))
+	fine := 0.5 * (caustic(wp*7.6+vec2(3.1, 1.7), t*0.7+2.0, 0.26) + caustic(wp*7.6+vec2(3.14, 1.72), t*0.7+2.0, 0.26))
+	web := broad*0.68 + fine*0.38 + broad*fine*0.5
+
+	depth := smoothstep(-0.05, 0.30, uv.y) * (1.0 - 0.58*smoothstep(0.55, 1.02, uv.y))
+	light := mix(Fog, Glow, 0.28)
+	col += light * web * depth * (0.30 + 0.12*Bass)
+
+	axis := (uv.x*0.85 - uv.y*0.38) * 5.2
+	shafts := max(0.0, 0.5+0.5*sin(axis+fbm4(vec2(axis*0.45, t*0.15))*3.0))
+	shafts = shafts * shafts * shafts * (1.0 - smoothstep(0.05, 0.95, uv.y)) * (1.0 - smoothstep(0.1, 1.15, uv.x))
+	col += mix(Fog, Glow, 0.3) * shafts * (0.10 + 0.05*Mid)
+
+	cell := size.y / 18.0
+	bp := (pos + vec2(sin(pos.y*0.012+t*0.5)*4.0, t*cell*0.45)) / cell
+	bid := floor(bp)
+	bh := hash12(bid + vec2(11.4, 23.8))
+	if bh > 0.962 {
+		bat := hash22(bid+vec2(3.7, 8.2))*0.74 + 0.13
+		r := (0.04 + 0.03*fract(bh*31.7)) * cell
+		d := length((fract(bp) - bat) * cell)
+		dr := (d - r) / max(r*0.4, 0.6)
+		ring := exp(-dr * dr)
+		col += Glow * ring * 0.22 * (0.3 + 0.4*depth)
+	}
+
+	g := length((uv - vec2(0.46, 0.42)) * vec2(1.0, 1.2))
+	col *= 1.06 - 0.42*smoothstep(0.24, 0.92, g)
+	col = legible(col, 0.40, 5.0)
+
+	col += dither(vec2(pos.x, size.y-pos.y))
+	return vec4(clamp(col, 0.0, 1.0), 1.0)
+}

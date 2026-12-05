@@ -33,6 +33,31 @@ func TestStageStyleMenu(t *testing.T) {
 	}
 }
 
+// The quick picker repaints even when paused, without changing lyric style.
+func TestStageBackdropMenu(t *testing.T) {
+	a, tt, _ := playingApp()
+	a.nowPlaying, a.npPane = true, paneStage
+	a.settings.StageStyle = "tilt"
+	tt.Move(600, 400)
+	tt.Advance(time.Second)
+	for _, name := range []string{"Aurora Silk", "Nebula Drift", "Default Background"} {
+		if err := tt.Click("Stage Style"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem("Player Background", name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		style := backdropStyles[a.settings.backdropIndex()]
+		if style.label != name || a.settings.StageStyle != "tilt" {
+			t.Fatalf("selection changed the wrong setting: %v", style.id)
+		}
+		if style.id != "default" && a.backdropCache.style != style.id {
+			t.Errorf("canvas still shows %q", a.backdropCache.style)
+		}
+	}
+}
+
 // Sparks in the stage's menu turns the sparks on, and again off, whatever
 // the style.
 func TestStageSparksMenu(t *testing.T) {

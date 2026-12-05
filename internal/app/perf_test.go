@@ -101,7 +101,8 @@ func TestHomeFrameBudget(t *testing.T) {
 // go, so that the backdrop stops asking for frames.
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
-	// The animated backdrop is now an opt-in Fog setting.
+	// coverApp suppresses motion for gesture tests; here we want the fade.
+	tt.SetPreferences(ui.Preferences{})
 	a.settings.Fog = true
 	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
 	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}

@@ -759,6 +759,15 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 	return spec.at(frame)
 }
 
+// CurrentWaveform returns signed samples at the current audible position.
+func (p *Player) CurrentWaveform() (Waveform, bool) {
+	if p.stream == nil || p.out == nil || !p.playing {
+		return Waveform{}, false
+	}
+	_, spec := p.stream.source()
+	return spec.waveformAt(int64(p.Position().Seconds() * float64(p.stream.SampleRate())))
+}
+
 func (p *Player) stop() {
 	if out := p.out; out != nil {
 		// Paused first, it fades out over a few milliseconds, rather than

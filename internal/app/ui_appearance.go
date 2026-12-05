@@ -50,8 +50,8 @@ func (a *app) appearanceTheme(c *ui.Context) {
 func (a *app) appearanceEffects(c *ui.Context) {
 	p, s := a.pal, &a.settings
 	a.appearanceGroup(c, "effects", T("Playback Effects"), T("Moving with the music; each uses a little more power"), func() {
-		settingsRowView(c, p, T("Smoke on the Progress Bar"), T("The progress bar turns into a light trailing smoke, moving with the music."), func() {
-			if ui.Switch(c.Key("smoke"), &s.Smoke).Label(T("Smoke on the Progress Bar")).Changed() {
+		settingsRowView(c, p, T("Progress Wave"), T("The entire played section pulses with the music."), func() {
+			if ui.Switch(c.Key("progress-wave"), &s.ProgressWave).Label(T("Progress Wave")).Changed() {
 				a.changed()
 			}
 		})

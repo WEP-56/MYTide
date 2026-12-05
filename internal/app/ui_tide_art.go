@@ -3,7 +3,6 @@ package app
 import (
 	"hash/fnv"
 	"math"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -392,110 +391,4 @@ func (a *app) emptyStateCard(c *ui.Context, kind coverKind, title, desc string, 
 			ui.Row(c).Margin(14, 0, 0, 0).Gap(10).Justify(ui.Center).Children(action)
 		}
 	})
-}
-
-// waveScrubber draws React's Material 3 Expressive WaveSeek progress bar:
-// an animated sine wave ahead of the thumb while playing, flattening smoothly
-// when paused, and a vertical rounded pill thumb.
-func (a *app) waveScrubber(c *ui.Context, st *scrubState, trackColor, color ui.Color) ui.Element {
-	if a.settings.Smoke {
-		return a.scrubber(c, st, trackColor, color, 28, color)
-	}
-	pl := a.pl
-	dur := pl.Duration().Seconds()
-	if !st.active && !st.held {
-		st.v = pl.Position().Seconds()
-	}
-	const height = 30
-	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Height(height).FocusRing(false).Label(T("Progress")).Cursor(ui.CursorPointer)
-	s.HandleInput(func(ev ui.InputEvent) bool {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			st.held = ev.Button == 0
-		case ui.InputPointerUp:
-			st.held = false
-		}
-		return false
-	})
-	pressed := st.held
-	switch {
-	case pressed:
-		st.active = true
-	case st.active:
-		st.active = false
-		pl.Seek(secs(min(st.v, max(0, dur-1))))
-	case s.Changed():
-		pl.Seek(secs(min(st.v, max(0, dur-1))))
-	}
-	reduce := c.Preferences().ReduceMotion
-	playing := pl.Playing() && !pl.Loading()
-	ampTarget := float32(0)
-	if playing || st.active {
-		ampTarget = 1
-	}
-	amp := s.AnimateTo("wave-amp", ampTarget, ui.Animation{Duration: 380 * time.Millisecond})
-	thumbScale := float32(1)
-	if st.active {
-		thumbScale = 1.18
-	}
-	thumbScale = s.AnimateTo("thumb-s", thumbScale, ui.Snappy)
-
-	s.Draw(func(p *ui.Painter, r ui.Rect) {
-		at := st.v
-		if !st.active {
-			at = pl.Position().Seconds()
-		}
-		frac := float32(0)
-		if dur > 0 {
-			frac = float32(min(1, max(0, at/dur)))
-		}
-		head := r.X + r.W*frac
-		mid := r.Y + r.H/2
-
-		// Unplayed flat track from head to end.
-		if head < r.X+r.W {
-			p.Fill(ui.Rect{X: head, Y: mid - 2, W: r.X + r.W - head, H: 4}, trackColor, 2)
-		}
-
-		// Played wave or line from start to head.
-		if head > r.X+1 {
-			if amp > 0.02 {
-				phase := 0.0
-				if playing && !reduce {
-					phase = float64(p.Now().UnixMilli()%1000) / 1000.0 * 2 * math.Pi
-				}
-				const waveLen = 24.0
-				amplitude := float64(4.5 * amp)
-				var wave ui.Path
-				steps := max(8, int((head-r.X)/2.5))
-				for i := 0; i <= steps; i++ {
-					x := r.X + (head-r.X)*float32(i)/float32(steps)
-					ang := float64(x-r.X)/waveLen*2*math.Pi + phase
-					y := mid + float32(math.Sin(ang)*amplitude)
-					if i == 0 {
-						wave.MoveTo(x, y)
-					} else {
-						wave.LineTo(x, y)
-					}
-				}
-				p.StrokePath(&wave, 4, color)
-			} else {
-				p.Fill(ui.Rect{X: r.X, Y: mid - 2, W: head - r.X, H: 4}, color, 2)
-			}
-		}
-
-		// Vertical pill thumb (5x24 at rest).
-		tw := 5 * thumbScale
-		th := (height - 6) * thumbScale
-		p.Fill(ui.Rect{X: head - tw/2, Y: mid - th/2, W: tw, H: th}, color, tw/2)
-
-		switch {
-		case playing && !reduce:
-			p.After(time.Second / 24)
-		case pl.Playing() && !st.active && dur > 0:
-			perPixel := dur / float64(max(1, r.W*p.Scale()))
-			p.After(max(16*time.Millisecond, secs(perPixel)))
-		}
-	})
-	return s
 }

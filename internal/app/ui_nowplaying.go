@@ -249,7 +249,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
 					a.songMenu(c.Key("more"), tr, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
 				})
-				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35))
+				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, true)
 				// As tall with the quality's badge as without it: the badge goes
 				// while the next song loads, and the column would move with it.
 				ui.Row(c).Height(16).AlignItems(ui.Center).Children(func() {
@@ -411,7 +411,7 @@ func qualityBadge(c *ui.Context, st *music.Stream) {
 func (a *app) stageBar(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color) {
 	pl := a.pl
 	ui.Column(c).WidthPercent(90).MaxWidth(680).AlignSelf(ui.Center).Padding(0, 0, 14, 0).Gap(2).Children(func() {
-		a.scrubberTrack(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.15), white.Alpha(0.60), 16, accent.Mix(white, 0.35), 2)
+		a.scrubberTrack(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.15), white.Alpha(0.60), 16, true, 2)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
 				if bmp := bitmap(art); bmp != nil {

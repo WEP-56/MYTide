@@ -15,6 +15,7 @@ import (
 
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
+	"mygo-music/internal/player"
 )
 
 // The player bar's heart likes the song at once and asks the source to, and
@@ -422,46 +423,72 @@ func TestBackdropFrame(t *testing.T) {
 	saveFrame(t, dir, "backdrop.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves the progress bar's comet at moments, in Now
-// Playing and in the player bar.
-func TestSmokeFrames(t *testing.T) {
-	dir := os.Getenv("MM_FRAMES")
-	if dir == "" {
-		t.Skip()
-	}
-	a := newTestApp()
-	tr := coveredSong(a)
-	a.pl.Cue([]music.Track{tr})
-	a.pl.SetLyrics(nil)
-	a.pl.Hold(75 * time.Second)
-	a.settings.Smoke = true
-	shots := func(name string, dark bool) {
-		tt := ui.NewTester(a.view, 1000, 680)
-		tt.SetDark(dark)
-		tt.Advance(2 * time.Second)
-		tt.Frame()
-		r, ok := tt.Find("Progress")
-		if !ok {
-			t.Fatal("no progress bar")
+func TestProgressWaveShape(t *testing.T) {
+	var s progressScope
+	var trace player.Waveform
+	var pts [maxProgressPoints][2]float32
+	for _, w := range []float32{0, 2, 320, 2000} {
+		n := progressWavePoints(&pts, 3, 10, w, 8, &s)
+		if pts[n-1] != [2]float32{3 + w, 10} {
+			t.Fatal("not anchored to playhead")
 		}
-		img := tt.Image()
-		scale := float32(img.Bounds().Dx()) / 1000
-		frac := float32(75.0 / tr.Length().Seconds())
-		cx, cy := int((r.X+r.W*frac)*scale), int((r.Y+r.H/2)*scale)
-		w, h := int(200*scale), int(70*scale)
-		moments := 4
-		strip := image.NewRGBA(image.Rect(0, 0, w, h*moments))
-		for i := range moments {
-			tt.Advance(170 * time.Millisecond)
-			tt.Frame()
-			draw.Draw(strip, image.Rect(0, i*h, w, (i+1)*h), tt.Image(), image.Pt(cx-w*3/4, cy-h*2/3), draw.Src)
+		for _, p := range pts[:n] {
+			if p[1] != 10 {
+				t.Fatal("synthetic signal in silence")
+			}
 		}
-		saveFrame(t, dir, name+".png", strip)
 	}
-	a.nowPlaying = true
-	shots("smoke-np", true)
-	a.nowPlaying = false
-	shots("smoke-bar", false)
+	// A short real transient must show up immediately without allowing the
+	// entire trace to jump from baseline to full deflection in one frame.
+	for i := 40; i < 48; i++ {
+		trace[i] = 120
+	}
+	now := time.Unix(10, 0)
+	s.update(trace, now)
+	if s.peak < .15 || s.peak > .38 {
+		t.Fatalf("unbounded or missed attack: %g", s.peak)
+	}
+	before := s.line
+	for i := range trace {
+		trace[i] = -trace[i]
+	}
+	s.update(trace, now.Add(time.Second/30))
+	for i, v := range s.line {
+		if abs32(v-before[i]) > .38 {
+			t.Fatal("instantaneous polarity flip")
+		}
+	}
+	for i := 2; i < 32; i++ {
+		s.update(player.Waveform{}, now.Add(time.Duration(i)*time.Second/30))
+	}
+	if s.peak > .001 {
+		t.Fatal("trace kept moving in silence")
+	}
+}
+
+func TestProgressScopeLocksPeriodicSignal(t *testing.T) {
+	var s progressScope
+	now := time.Unix(10, 0)
+	period := [8]int8{-90, -60, -30, 0, 30, 60, 90, 0}
+	frame := func(offset int) (w player.Waveform) {
+		for i := range w {
+			w[i] = period[(i+offset)%len(period)]
+		}
+		return
+	}
+	for i := range 20 {
+		s.update(frame(i), now.Add(time.Duration(i)*time.Second/30))
+	}
+	before := s.line
+	s.update(frame(23), now.Add(20*time.Second/30))
+	if s.peak < .3 {
+		t.Fatal("sustained note vanished")
+	}
+	for i, v := range s.line {
+		if abs32(before[i]-v) > .01 {
+			t.Fatal("steady note wandered with decoder phase")
+		}
+	}
 }
 
 // With MM_FRAMES set, saves the player bar at window widths from the

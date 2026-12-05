@@ -217,7 +217,7 @@ func (a *app) playerBar(c *ui.Context) {
 				e.Children(func() {
 					ui.Row(c).Fill().Gap(10).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, clock(pl.Position())).SingleLine().Width(timeLabelWidth(pl.Position())).Shrink(0).FontSize(10.5).FontFeatures("tnum").TextColor(p.muted).TextAlign(ui.End)
-						a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.card2, accent, 18, accent).Grow(1).MinWidth(0)
+						a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.card2, accent, 18, true).Grow(1).MinWidth(0)
 						ui.Text(c, clock(pl.Duration())).SingleLine().Width(timeLabelWidth(pl.Duration())).Shrink(0).FontSize(10.5).FontFeatures("tnum").TextColor(p.muted)
 					})
 				})

@@ -382,8 +382,8 @@ func (a *app) mobileTop(c *ui.Context, root ui.Element) {
 }
 func (a *app) mobileProgress(c *ui.Context) {
 	ui.Column(c).Height(40).Children(func() {
-		if a.settings.Smoke {
-			a.scrubber(c.Key("mobile-progress"), &a.npScrub, white.Alpha(.18), white, 24, white)
+		if a.settings.ProgressWave {
+			a.scrubber(c.Key("mobile-progress"), &a.npScrub, white.Alpha(.18), white, 24, true)
 		} else {
 			v := a.pl.Position().Seconds()
 			dur := max(1, a.pl.Duration().Seconds())

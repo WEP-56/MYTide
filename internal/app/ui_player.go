@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,29 +10,28 @@ import (
 )
 
 // scrubState is a progress bar's own: the value dragged, while it is, and
-// the levels of the music its smoke follows.
+// the levels of the music its wave follows.
 type scrubState struct {
 	v float64
 	// held is set while the pointer pressed on the bar is down, wherever
 	// it has gone since: Pressed is false off the bar, which is thin.
-	held   bool
-	active bool // dragged since the last frame, to seek once let go
-	level  barState
+	held       bool
+	active     bool // dragged since the last frame, to seek once let go
+	scope      progressScope
+	lastPos    float64
+	nextSample time.Time
 }
 
 func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
 
 // scrubber shows how far the track is, and seeks where it is dragged or
-// clicked: the bar thickens under the pointer, and its knob shows. With a
-// smoke color, the bar is a comet while music plays: what has played is a
-// streak brightening to the playhead, which glows and trails smoke that
-// rises and fades, thicker as the music is louder.
-func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
-	return a.scrubberTrack(c, st, track, fill, height, smoke, 4)
+// clicked. Only the played side of a reactive track moves.
+func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, reactive bool) ui.Element {
+	return a.scrubberTrack(c, st, track, fill, height, reactive, 4)
 }
 
 // The stage uses a finer line without shrinking the seek target.
-func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, lineWidth float32) ui.Element {
+func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, reactive bool, lineWidth float32) ui.Element {
 	pl := a.pl
 	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
@@ -74,12 +72,7 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 		knob = 1
 	}
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
-	// The smoke settles away as the music pauses, and while dragging.
-	smoking := float32(0)
-	if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !st.active {
-		smoking = 1
-	}
-	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond})
+	wave := reactive && a.settings.ProgressWave && !c.Preferences().ReduceMotion
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		at := st.v
 		if !st.active {
@@ -91,27 +84,49 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 		}
 		y := r.Y + (r.H-thick)/2
 		head, cy := r.X+r.W*frac, r.Y+r.H/2
-		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
-		// What has downloaded, a shade lighter.
-		if got, ok := pl.Downloaded(); ok && float32(got) < 1 {
-			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * float32(got), H: thick}, track, thick/2)
+		if head < r.X+r.W {
+			p.Fill(ui.Rect{X: head, Y: y, W: r.X + r.W - head, H: thick}, track, thick/2)
 		}
-		played := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
-		if smoking > 0.01 {
-			// A streak of light, brightest at the head.
-			p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
-				From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
-			lv, live := pl.Levels()
-			st.level.step(p.Now(), lv, live)
-			bass := st.level.group(0, 6)
-			drawSmoke(p, head, cy, p.Now(), bass, smoke, smoking)
-			// The glow of the head, swelling with the bass, and its core.
-			glow := 9 + 8*bass
-			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
-			core := thick * (1 + 0.25*bass)
-			p.Fill(ui.Rect{X: head - core/2, Y: cy - core/2, W: core, H: core}, white.Mix(smoke, 0.15).Alpha(smoking), core/2)
-		} else {
-			p.Fill(played, fill, thick/2)
+		now := p.Now()
+		sampling := wave && dur > 0 && pl.Playing() && pl.Ready() && !pl.Loading() && !st.active
+		// Only smooth samples after aligning their phase (see progressScope).
+		if !sampling {
+			st.scope = progressScope{}
+			st.nextSample = time.Time{}
+		} else if !now.Before(st.nextSample) {
+			trace, live := pl.CurrentWaveform()
+			if at < st.lastPos || at-st.lastPos > .35 || !live {
+				st.scope = progressScope{}
+			}
+			if live {
+				st.scope.update(trace, now)
+			}
+			st.lastPos = at
+			interval := time.Second / 30
+			if !live {
+				interval = 250 * time.Millisecond
+			}
+			st.nextSample = now.Add(interval)
+		}
+		played := head - r.X
+		peak := st.scope.peak
+		pulse := peak * (1 - clamp01(played/24))
+		if wave && peak > .006 && played > 0 {
+			// A fine stroke leaves room for tall peaks even on the slim stage bar.
+			stroke := min(thick, 1.8)
+			var points [maxProgressPoints][2]float32
+			n := progressWavePoints(&points, r.X, cy, played, max(0, (r.H-stroke)/2), &st.scope)
+			p.StrokePolyline(points[:n], stroke, fill)
+		} else if played > 0 {
+			p.Fill(ui.Rect{X: r.X, Y: y, W: played, H: thick}, fill, thick/2)
+		}
+		if pulse > .01 || mobileShell {
+			base := thick + 2
+			if mobileShell {
+				base = 10
+			}
+			hh := min(r.H-2, base+7*pulse)
+			p.Fill(ui.Rect{X: head - 1.5, Y: cy - hh/2, W: 3, H: hh}, fill, 1.5)
 		}
 		if knob > 0.01 {
 			k := 12 * knob
@@ -119,11 +134,8 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 			p.Fill(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, fill, k/2)
 		}
 		switch {
-		case smoking > 0.01 && (pl.Playing() || smoking < 1):
-			// The smoke drifts slowly, under a point a frame at 30 frames
-			// a second, which show it smooth for a quarter of what a 120 Hz
-			// display would draw.
-			p.After(time.Second / 30)
+		case sampling:
+			p.After(max(time.Millisecond, st.nextSample.Sub(now)))
 		case pl.Playing() && !st.active && dur > 0:
 			// Again when the fill has moved a pixel of the screen, which
 			// takes a good part of a second, rather than every frame.
@@ -134,39 +146,27 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 	return s
 }
 
-// Smoke from the playhead: wisps shed one after another, each drifting
-// back along the bar and rising, growing and fading over its life. Where a
-// wisp is follows from the time alone, so nothing is kept between frames.
-const (
-	smokeLife  = 1.4 // seconds
-	smokeWisps = 36  // alive at once, at most
-)
-
-// drawSmoke draws the smoke of a playhead at (x, y) at now, thicker as
-// loud (0 to 1) is higher, at opacity shown.
-func drawSmoke(p *ui.Painter, x, y float32, now time.Time, loud float32, color ui.Color, shown float32) {
-	t := float64(now.UnixMilli()) / 1000
-	interval := smokeLife / smokeWisps
-	first := math.Floor(t / interval)
-	for j := range smokeWisps {
-		k := first - float64(j)
-		age := float32(t - k*interval)
-		if age < 0 || age > smokeLife {
-			continue
-		}
-		// A wisp of its own: how fast it drifts and rises, how it curls,
-		// how large it grows. Quiet music sheds fewer of them.
-		r := func(o float64) float32 { return lineRandom(k, o) }
-		if r(5) > 0.6+0.4*loud {
-			continue
-		}
-		f := age / smokeLife
-		wx := x - age*(12+22*r(1))
-		wy := y - age*(12+18*r(2)) + float32(math.Sin(float64(age)*(2.5+2*float64(r(3)))+float64(r(4))*2*math.Pi))*6*f
-		size := 3 + f*(12+10*r(4))
-		alpha := 0.5 * float32(math.Pow(float64(1-f), 1.4)) * shown * (0.75 + 0.5*loud)
-		p.Shadow(ui.Rect{X: wx, Y: wy}, 0, 0, 0, size, size*0.45, color.Alpha(alpha))
+// The trace is already aligned and band-limited. Keep its endpoints tied to
+// the track, and reduce detail on the first few pixels without inventing peaks.
+func progressWavePoints(points *[maxProgressPoints][2]float32, x, mid, played, amp float32, s *progressScope) int {
+	points[0] = [2]float32{x, mid}
+	if played <= 0 {
+		return 1
 	}
+	n := min(scopeKnots, max(1, int(played/2)))
+	for i := range n {
+		var v float32
+		for _, sample := range s.line[i*scopeKnots/n : (i+1)*scopeKnots/n] {
+			if abs32(sample) > abs32(v) {
+				v = sample
+			}
+		}
+		u := float32(i+1) / float32(n+1)
+		edge := min(1, 8*u, 8*(1-u))
+		points[i+1] = [2]float32{x + u*played, mid - v*amp*edge*min(1, played/8)}
+	}
+	points[n+1] = [2]float32{x + played, mid}
+	return n + 2
 }
 
 // tickTimes redraws the view as the next second of the track begins, for

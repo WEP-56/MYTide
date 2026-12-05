@@ -23,7 +23,7 @@ func TestAppearancePage(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, w, h)
 	settled(tt)
-	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Claddagh", "Fume", "Sonnet", "Tempera", "Sparks", "Playback Effects", "Smoke on the Progress Bar", "Player Background"} {
+	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Claddagh", "Fume", "Sonnet", "Tempera", "Sparks", "Playback Effects", "Progress Wave", "Player Background"} {
 		if !tt.HasText(text) {
 			t.Fatalf("the page lacks %q", text)
 		}

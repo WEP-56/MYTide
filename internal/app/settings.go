@@ -46,9 +46,8 @@ type settings struct {
 	Quality string `json:"quality"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
-	// Smoke makes the progress bars comets trailing smoke as music plays,
-	// for a few percent of a core: the listener turns it on.
-	Smoke bool `json:"smoke"`
+	// ProgressWave animates the entire played section, using live spectrum levels.
+	ProgressWave bool `json:"progressWave"`
 	// LyricsStage shows lyrics on the stage, Folia's style, in Now
 	// Playing, rather than scrolling.
 	LyricsStage bool `json:"lyricsStage"`
@@ -86,7 +85,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
+	return settings{Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
 }
 
 func settingsPath() (string, error) {

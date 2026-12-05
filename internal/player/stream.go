@@ -680,10 +680,16 @@ type spectrum struct {
 	fft    []complex128
 }
 
-// measured is the bands of a chunk, and which chunk: -1 for none yet.
+// Waveform is a short, signed time-domain trace, not frequency magnitudes.
+// Quantizing the display samples keeps the existing ten-second ring bounded.
+// Its samples use [-127,127] with a fixed gain, so silence is actually flat.
+type Waveform [128]int8
+
+// measured stores both representations under the same playback-frame key.
 type measured struct {
 	chunk int64
 	bands [Bands]float32
+	wave  Waveform
 }
 
 func newSpectrum(rate int) *spectrum {
@@ -756,8 +762,17 @@ func (s *spectrum) analyze(chunk int64) {
 		db := 20 * math.Log10(mag+1e-9)
 		bands[b] = float32(math.Max(0, math.Min(1, (db+60)/52)))
 	}
+	var wave Waveform
+	const stride = fftSize / len(wave)
+	for i := range wave {
+		var sum float32
+		for _, v := range s.acc[i*stride : (i+1)*stride] {
+			sum += v
+		}
+		wave[i] = int8(math.Round(float64(max(-1, min(1, sum/float32(stride)))) * 127))
+	}
 	s.mu.Lock()
-	s.ring[chunk%int64(len(s.ring))] = measured{chunk, bands}
+	s.ring[chunk%int64(len(s.ring))] = measured{chunk: chunk, bands: bands, wave: wave}
 	s.mu.Unlock()
 }
 
@@ -769,11 +784,26 @@ func (s *spectrum) at(frame int64) ([Bands]float32, bool) {
 	if c < 0 {
 		return [Bands]float32{}, false
 	}
-	m := s.ring[c%int64(len(s.ring))]
+	m := &s.ring[c%int64(len(s.ring))]
 	if m.chunk != c {
 		return [Bands]float32{}, false
 	}
 	return m.bands, true
+}
+
+// waveformAt looks up the chunk that is audible, not the newest decoded one.
+func (s *spectrum) waveformAt(frame int64) (Waveform, bool) {
+	if s == nil || frame < 0 {
+		return Waveform{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c := frame / fftSize
+	m := &s.ring[c%int64(len(s.ring))]
+	if m.chunk != c {
+		return Waveform{}, false
+	}
+	return m.wave, true
 }
 
 // fft transforms x in place; len(x) is a power of two.

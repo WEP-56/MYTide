@@ -563,3 +563,32 @@ func TestSpectrumKeepsRecentChunks(t *testing.T) {
 		t.Error("what plays after a seek back isn't measured")
 	}
 }
+
+// Decoding runs ahead of the speaker. The display must read the requested
+// timestamp, not whichever block the decoder most recently finished.
+func TestWaveformFollowsPlaybackFrame(t *testing.T) {
+	s := newSpectrum(48000)
+	stereo := make([]float32, 4*fftSize)
+	for i := range fftSize {
+		v := float32(0)
+		switch i / 8 {
+		case 43:
+			v = .5
+		case 46:
+			v = -1
+		}
+		stereo[i*2], stereo[i*2+1] = v, v
+	}
+	s.feed(0, stereo)
+	first, ok := s.waveformAt(100)
+	if !ok || first[43] != 64 || first[46] != -127 {
+		t.Fatalf("unexpected signed trace: %v", first)
+	}
+	silent, ok := s.waveformAt(fftSize)
+	if !ok || silent != (Waveform{}) {
+		t.Fatal("silence did not stay flat")
+	}
+	if _, ok = s.waveformAt(2 * fftSize); ok {
+		t.Fatal("unmeasured chunk was reported as live")
+	}
+}

@@ -1,6 +1,8 @@
 # MYTide changes
 
-## 0.3.1 — Android stage controls and live progress waveform
+## 0.3.1 — Android stage controls, live progress waveform and macOS
+
+- Add a macOS universal DMG build and release job, including architecture, version and ad-hoc signature verification; not notarized.
 
 - Hide Claddagh, Fume and Sonnet on Android; old selections fall back to Flow. Desktop keeps all seven styles.
 - Add all six player backgrounds to Android's stage star menu, with previews and an independent saved selection.

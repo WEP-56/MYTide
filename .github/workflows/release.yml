@@ -86,6 +86,48 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  macos:
+    needs: metadata
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.tag }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Check macOS build and tests
+        run: |
+          go test ./internal/... -timeout 600s
+          go vet ./...
+      - name: Build and verify macOS universal DMG
+        run: |
+          ./scripts/build-macos.sh universal
+          app="build/darwin-universal/MYTide.app"
+          plist="$app/Contents/Info.plist"
+          plutil -lint "$plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$RELEASE_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = app.mytide.music
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = 12.0
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$binary"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          dmg="build/darwin-universal/mytide-$RELEASE_VERSION.dmg"
+          hdiutil verify "$dmg"
+          mkdir -p release
+          cp "$dmg" "release/MYTide-$RELEASE_VERSION-macos-universal.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-universal
+          path: release/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
   android:
     needs: metadata
     runs-on: ubuntu-24.04
@@ -158,7 +200,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/mytide-release.p12" .mygo/android/gradle.properties
 
   publish:
-    needs: [metadata, windows, android]
+    needs: [metadata, windows, android, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -182,14 +224,18 @@ jobs:
           test -s "release/MYTide-$RELEASE_VERSION-windows-x64-setup.exe"
           test -s "release/MYTide-$RELEASE_VERSION-android-arm64.apk"
           test -s "release/MYTide-$RELEASE_VERSION-android-amd64.apk"
-          (cd release && sha256sum *.exe *.apk > SHA256SUMS.txt)
+          test -s "release/MYTide-$RELEASE_VERSION-macos-universal.dmg"
+          (cd release && sha256sum *.exe *.apk *.dmg > SHA256SUMS.txt)
+          notes="docs/releases/$tag.md"
+          preview=false
+          if [[ "$RELEASE_VERSION" == 0.* || "$RELEASE_VERSION" == *-* ]]; then preview=true; fi
           if ! gh release view "$tag" > /dev/null 2>&1; then
-            notes="docs/releases/$tag.md"
             args=(--verify-tag --draft --title "MYTide $tag")
             if [[ -f "$notes" ]]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
             gh release create "$tag" "${args[@]}"
+          else
+            preview=$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)
           fi
           gh release upload "$tag" release/* --clobber
-          preview=false
-          if [[ "$RELEASE_VERSION" == 0.* || "$RELEASE_VERSION" == *-* ]]; then preview=true; fi
+          if [[ -f "$notes" ]]; then gh release edit "$tag" --notes-file "$notes"; fi
           gh release edit "$tag" --draft=false --prerelease="$preview"

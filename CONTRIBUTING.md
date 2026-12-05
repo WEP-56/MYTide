@@ -10,7 +10,7 @@
 
 构建输出为 `build/windows-amd64/MYTide.exe`。可传入 `-Architecture arm64` 进行交叉构建；Windows ARM64 尚未做真机验证。
 
-在 macOS 上执行 `./scripts/build-macos.sh`（可传 `amd64`、`arm64` 或 `universal`），输出 `build/darwin-<架构>/MYTide.app` 与同名磁盘映像；未配置 `macos.signingIdentity` 时是 ad-hoc 签名，只在构建它的 Mac 上直接运行。
+在 macOS 上执行 `./scripts/build-macos.sh`（可传 `amd64`、`arm64` 或 `universal`），输出 `build/darwin-<架构>/MYTide.app` 与同名磁盘映像；未配置 `macos.signingIdentity` 时是 ad-hoc 签名，下载到其他 Mac 时可能被 Gatekeeper 拦截，当前发布包未经公证。
 
 应用界面使用 Go / MyGo UI；React 设计工程不是构建依赖。音乐源功能通过插件扩展；修改协议前，请考虑现有 mygo-music 插件的兼容性。应用主界面保持原生绘制，插件的独立网页登录窗口是单独的认证流程。
 

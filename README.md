@@ -56,7 +56,7 @@ Android 原生客户端，抽屉式导航，默认深色。
 
 ### macOS
 
-macOS 尚未提供发布包，可按下方「从源码构建」中的 macOS 步骤自行构建。菜单栏图标、Dock 图标设置、刘海播放器与 Windows 共用同一套界面代码。
+macOS 12+ 可从 Releases 下载通用 DMG，包含 Intel 与 Apple 芯片版本；也可按下方步骤自行构建。当前下载包为 ad-hoc 签名、未经 Apple 公证，首次打开可能被 Gatekeeper 拦截。菜单栏图标、Dock 图标设置、刘海播放器与 Windows 共用同一套界面代码。
 
 ### Windows
 
@@ -118,7 +118,7 @@ go mod download
 
 产物是 `build/darwin-<arch>/MYTide.app` 和同名磁盘映像 `mytide-<版本>-<arch>.dmg`；MyGo 从 `public/icon.png` 生成 `.icns`，并把 `macos.minimumSystemVersion` 写入 `Info.plist`。许可证与第三方声明复制在 `MYTide.app` 旁，不放进应用包内，以免破坏签名。
 
-未配置 `macos.signingIdentity` 时 MyGo 使用 ad-hoc 签名：应用能在构建它的 Mac 上直接运行，拷到其他机器会被 Gatekeeper 拦截。对外分发需要 Developer ID 签名与公证，字段见 [配置文档](https://mygo.run/docs/configuration) 的 `macos` 段。
+未配置 `macos.signingIdentity` 时 MyGo 使用 ad-hoc 签名：它不提供开发者身份认证，下载到其他 Mac 后可能被 Gatekeeper 拦截。免于此类拦截的分发需要 Developer ID 签名与公证，字段见 [配置文档](https://mygo.run/docs/configuration) 的 `macos` 段。
 
 Android 还需要 JDK 17+、Android SDK 36 和 NDK 28.2。检出固定的 MyGo 版本后构建：
 

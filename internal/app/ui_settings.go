@@ -206,19 +206,6 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.setLanguage(code)
 			}
 		})
-		row(T("Appearance"), "", func() {
-			modes := []string{"system", "light", "dark"}
-			i := 0
-			for k, m := range modes {
-				if m == s.Appearance {
-					i = k
-				}
-			}
-			if segmented(c.Key("appearance"), &i, T("System"), T("Light"), T("Dark")) {
-				s.Appearance = modes[i]
-				a.changed()
-			}
-		})
 		row(T("Now Playing Style"), T("Show the song playing as its cover, or as a record or a cassette turning as it plays"), func() {
 			labels := make([]string, len(playerStyles))
 			at := 0
@@ -332,24 +319,6 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	if a.captionsShown() && a.anyCan("shows") {
 		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row, c) })
 	}
-
-	add("experiments", T("Experiments"), iconFlask, func(row settingsRow, block settingsBlock) {
-		row(T("Smoke on the Progress Bar"), T("The progress bar turns into a light trailing smoke, moving with the music. Uses a little more power."), func() {
-			if ui.Switch(c.Key("smoke"), &s.Smoke).Label(T("Smoke on the Progress Bar")).Changed() {
-				a.changed()
-			}
-		})
-		row(T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power."), func() {
-			if ui.Switch(c.Key("fog"), &s.Fog).Label(T("Fog Backdrop")).Changed() {
-				a.changed()
-			}
-		})
-		row(T("Grow From the Cover"), T("Now Playing opens out of the cover in the player bar and shrinks back into it, rather than sliding up from the bottom"), func() {
-			if ui.Switch(c.Key("grow-from-cover"), &s.GrowFromCover).Label(T("Grow From the Cover")).Changed() {
-				a.changed()
-			}
-		})
-	})
 
 	if a.updates {
 		add("updates", T("Updates"), iconRefresh, func(row settingsRow, block settingsBlock) {

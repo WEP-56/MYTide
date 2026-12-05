@@ -261,89 +261,51 @@ func TestFlickNowPlayingDownCloses(t *testing.T) {
 	}
 }
 
-// The bar's cover shows in every frame as Now Playing shrinks back into
-// it: in the frame its cover got there, Now Playing was gone and the bar
-// still hid its own, which blinked.
-func TestClosingCoverLandsWithoutABlink(t *testing.T) {
+// Now Playing slides up from below the window as it opens, rather than
+// fading in: the bottom is covered well before the top, and the queue is
+// still below its place a little way in.
+func TestNowPlayingSlidesUp(t *testing.T) {
 	a := newTestApp()
-	a.settings.GrowFromCover = true
-	a.pl.Cue(framesTracks(a))
+	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
-	a.nowPlaying, a.npPane = true, paneLyrics
-	tt := ui.NewTester(a.view, 1180, 780)
-	tt.Advance(time.Second)
-	a.nowPlaying = false
+	a.npPane = paneLyrics
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetDark(false)
 	tt.Frame()
-	// A millisecond at a time, to look at every frame.
-	for i := range 1500 {
-		tt.Advance(time.Millisecond)
-		if a.npT > 0.05 {
-			continue // not near the bar yet
-		}
-		img := tt.Image()
-		sc := float32(img.Bounds().Dx()) / 1180
-		at := a.npFromRect(1180, 780)
-		// The cover is colored, where the bar is gray, light or dark.
-		r, g, b, _ := img.At(int((at.X+at.W/2)*sc), int((at.Y+at.H/2)*sc)).RGBA()
-		if max(r, g, b)-min(r, g, b) < 0x2000 {
-			t.Fatalf("at %d ms: no cover where the bar's is", i)
-		}
-	}
-}
-
-// Now Playing slides up from below the window as it opens, as it is,
-// rather than fading in, unless it grows out of the bar's cover, which
-// leaves the top of the window alone at first.
-func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 	// opening is the window's top right and bottom right corners, before and
 	// a little way into opening, and how far below its place the queue's
 	// title is then.
-	opening := func(grow bool) (before, during [2][3]uint32, below float32) {
-		a := newTestApp()
-		a.settings.GrowFromCover = grow
-		a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
-		a.pl.SetLyrics(nil)
-		a.npPane = paneLyrics
-		tt := ui.NewTester(a.view, 1200, 800)
-		tt.SetDark(false)
-		tt.Frame()
-		at := func() (px [2][3]uint32) {
-			img := tt.Image()
-			sc := float32(img.Bounds().Dx()) / 1200
-			for i, y := range []float32{60, 780} {
-				r, g, b, _ := img.At(int(1100*sc), int(y*sc)).RGBA()
-				px[i] = [3]uint32{r, g, b}
-			}
-			return px
+	at := func() (px [2][3]uint32) {
+		img := tt.Image()
+		sc := float32(img.Bounds().Dx()) / 1200
+		for i, y := range []float32{60, 780} {
+			r, g, b, _ := img.At(int(1100*sc), int(y*sc)).RGBA()
+			px[i] = [3]uint32{r, g, b}
 		}
-		before = at()
-		a.nowPlaying = true
-		tt.Frame()
-		tt.Advance(16 * time.Millisecond)
-		tt.Frame()
-		tt.Advance(60 * time.Millisecond)
-		tt.Frame()
-		during = at()
-		mid, _ := tt.Find("Album Cover")
-		tt.Advance(time.Second)
-		tt.Frame()
-		rest, ok := tt.Find("Album Cover")
-		if !ok {
-			t.Fatal("now playing did not open")
-		}
-		return before, during, mid.Y - rest.Y
+		return px
 	}
-	if before, during, _ := opening(true); before[0] != during[0] {
-		t.Fatalf("growing, the top right changed at once: %v to %v", before[0], during[0])
+	before := at()
+	a.nowPlaying = true
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	during := at()
+	mid, _ := tt.Find("Album Cover")
+	tt.Advance(time.Second)
+	tt.Frame()
+	rest, ok := tt.Find("Album Cover")
+	if !ok {
+		t.Fatal("now playing did not open")
 	}
-	before, during, below := opening(false)
 	// Its backdrop is dark, where the bar under it is light: half faded
 	// in, it would be between the two.
 	light := func(px [3]uint32) uint32 { return (px[0] + px[1] + px[2]) / 3 }
 	if light(during[1]) > light(before[1])/2 {
 		t.Errorf("sliding, the bottom right went from %v to only %v: not covered, or not yet all there", before[1], during[1])
 	}
-	if below < 100 {
+	if below := mid.Y - rest.Y; below < 100 {
 		t.Errorf("sliding, the queue was only %v below its place", below)
 	}
 }

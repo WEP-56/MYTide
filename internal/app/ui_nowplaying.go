@@ -13,9 +13,9 @@ import (
 
 var white = ui.RGB(255, 255, 255)
 
-// npSpring is how Now Playing comes and goes, sliding or growing out of the
-// player bar's cover and shrinking back into it, and how it springs back
-// from a pull too short to close it.
+// npSpring is how Now Playing comes and goes, sliding up from below the
+// window and back down out of it, and how it springs back from a pull too
+// short to close it.
 var npSpring = ui.SpringOptions{Duration: 340 * time.Millisecond}
 
 // npFade is how Now Playing comes and goes while the desktop asks for less
@@ -52,25 +52,18 @@ func (a *app) npAtRest(open bool) bool {
 }
 
 // nowPlayingLayer holds Now Playing over the whole window. It slides up
-// from below the window as it opens, as it is, and back down out of it as
-// it closes; with less motion, it only fades. Growing out of the cover, an
-// experiment the listener turns on, it grows out of the cover in the
-// player bar as it opens, a card that takes the window, the cover flying
-// out of the bar to its place, and shrinks back into it as it closes.
-// Pulled down, it follows the pointer, growing out of the cover smaller and
-// rounder the farther it goes, and let go far or fast enough it falls the
-// rest of the way; otherwise it springs back. The layer stays on top all
-// the way, rather than leaving as an exit transition would, under the rest
-// of the window: that would show it going over the sidebar's material
-// while the page above it hid it at once.
+// from below the window as it opens, and back down out of it as it closes;
+// with less motion, it only fades. Pulled down, it follows the pointer,
+// and let go far or fast enough it falls the rest of the way; otherwise it
+// springs back. The layer stays on top all the way, rather than leaving as
+// an exit transition would, under the rest of the window: that would show
+// it going over the sidebar's material while the page above it hid it at
+// once.
 func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
-	w, h := c.Size()
+	_, h := c.Size()
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
-	// Unless it grows out of the cover, an experiment, it slides up, or
-	// with less motion only fades.
+	// With less motion it only fades, in place.
 	reduce := c.Preferences().ReduceMotion
-	a.npStill = reduce || !a.settings.GrowFromCover
-	slide := a.npStill && !reduce
 	spring := npSpring
 	_, dy, held := layer.Dragged()
 	held = held && open
@@ -128,17 +121,15 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		// where that is; it shows from the next.
 		layer.Opacity(0)
 		c.AnimationFrame()
-	case slide:
-		// It follows a pull down, as it does growing out of the cover.
+	case !reduce:
+		// It follows a pull down.
 		if k := 1 - clamp01(t); k > 0 || shift != 0 {
 			layer.Translate(0, h*k+shift)
 		}
-	case a.npStill:
+	default:
 		if t < 1 {
 			layer.Opacity(max(t, 0))
 		}
-	default:
-		a.npCard(layer, t, shift, w, h)
 	}
 	if !open {
 		// On its way out, the window under it takes the clicks.
@@ -148,95 +139,10 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	layer.Children(func() { a.nowPlayingView(c, shown) })
 }
 
-// npCard clips the layer to the card Now Playing is, t of the way open,
-// from the player bar's cover to the window, and moves it shift down, a
-// little smaller and rounder for it.
-func (a *app) npCard(layer ui.Element, t, shift, w, h float32) {
-	k := 1 - clamp01(t) // how near the bar's cover it is
-	pulled := clamp01(shift / h)
-	if k == 0 && shift == 0 {
-		return
-	}
-	from := a.npFromRect(w, h)
-	radius := npFromRadius*k + 28*clamp01(shift/120)
-	layer.ClipInset(from.Y*k, (w-from.X-from.W)*k, (h-from.Y-from.H)*k, from.X*k, radius)
-	if shift != 0 {
-		s := 1 - 0.12*pulled
-		layer.TransformOrigin(0.5, 0).Scale(s, s).Translate(0, shift)
-	}
-}
-
-// npFromRect is the player bar's cover, in a window w by h, that Now
-// Playing grows out of: where the bar last showed it, or where the bar
-// would, before it has.
-func (a *app) npFromRect(w, h float32) ui.Rect {
-	if a.npFrom.W > 0 {
-		return a.npFrom
-	}
-	return ui.Rect{X: sidebarWidth + 21, Y: h - (playerBarHeight+48)/2, W: 48, H: 48}
-}
-
-// npMorph moves e, a cover of Now Playing, out of the player bar's cover
-// to its place as Now Playing opens, and back into it as it closes: the
-// song in the bar grows into the view.
-func (a *app) npMorph(c *ui.Context, e ui.Element) ui.Element {
-	if a.npT >= 1 || a.npStill {
-		return e
-	}
-	b := e.LayoutBounds()
-	if b.W <= 0 {
-		// Not laid out yet: the next frame places it.
-		c.AnimationFrame()
-		return e.Opacity(0)
-	}
-	w, h := c.Size()
-	from := a.npFromRect(w, h)
-	k := 1 - a.npT
-	s := 1 + (from.W/b.W-1)*k
-	return e.TransformOrigin(0, 0).Scale(s, s).Translate((from.X-b.X)*k, (from.Y-b.Y)*k)
-}
-
 // npBreathe scales e, a cover that breathes, to scale: there as a pose
-// moves it, while Now Playing is open, and at once on its way to or from
-// the bar, coming to its full size as it gets there, the size of the
-// bar's cover it takes the place of.
+// moves it, while Now Playing is open.
 func (a *app) npBreathe(e ui.Element, scale float32) {
-	if a.npT < 1 && !a.npStill {
-		s := lerp(1, scale, clamp01(a.npT))
-		e.Scale(s, s)
-		return
-	}
 	e.AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.25}})
-}
-
-// npRadius is the corner radius, r at rest, of a cover size across that
-// npMorph moves: its corners, shrinking with it, stay as round on screen
-// as they are on its way to the bar's cover's, and are that round as it
-// gets there, rather than going sharp and rounding at once as the bar's
-// cover takes its place.
-func (a *app) npRadius(c *ui.Context, r, size float32) float32 {
-	if a.npT >= 1 || a.npStill {
-		return r
-	}
-	w, h := c.Size()
-	k := 1 - clamp01(a.npT)
-	s := 1 + (a.npFromRect(w, h).W/size-1)*k // as npMorph scales it
-	return min(lerp(r, npFromRadius, k)/s, size/2)
-}
-
-// npFromRadius is the corner radius of the player bar's cover.
-const npFromRadius = 8
-
-// npRise fades e in and lifts it into place as Now Playing opens, once the
-// cover is on its way: the nth of the things that do, one after another,
-// going again the other way as it closes.
-func (a *app) npRise(e ui.Element, n int) ui.Element {
-	if a.npT >= 1 || a.npStill {
-		return e
-	}
-	from := 0.3 + 0.07*float32(n)
-	k := smoothstep(from, from+0.4, a.npT)
-	return e.Opacity(k).Translate(0, 24*(1-k))
 }
 
 // nowPlayingView fills the window with what plays: its cover over a slow
@@ -259,26 +165,14 @@ func (a *app) nowPlayingView(c *ui.Context, pointerIn bool) {
 	}
 	accent := tint.Mix(white, 0.45)
 
-	// Near the bar, the card is only its cover, the rest gone clear.
 	bg := tint.Mix(ui.Hex("#1d1c19"), 0.72)
-	if t := a.npT; t < 1 && !a.npStill {
-		bg = bg.Alpha(smoothstep(0, 0.35, t))
-	}
 	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(bg).TextColor(white)
-	if a.npT >= 1 || a.npStill {
-		root.Background(root.AnimateColor("tide-background", bg, ui.Animation{Duration: 700 * time.Millisecond}))
-	}
+	root.Background(root.AnimateColor("tide-background", bg, ui.Animation{Duration: 700 * time.Millisecond}))
 	// The pointer is over the view whenever it is in the window.
 	root.Children(func() {
-		// Its colors bloom out of the bar's cover as it opens.
+		// Its colors, still or as fog, behind everything.
 		bloom := ui.Box(c.Key("bloom")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough()
-		if t := a.npT; t < 1 && !a.npStill {
-			from := a.npFromRect(w, h)
-			s := 1 + 0.3*(1-clamp01(t))
-			bloom.Opacity(smoothstep(0.05, 0.55, t)).
-				TransformOrigin((from.X+from.W/2)/w, (from.Y+from.H/2)/h).Scale(s, s)
-		}
 		bloom.Children(func() {
 			if a.settings.Fog {
 				a.backdrop(c, shown, tint)
@@ -340,12 +234,11 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 				// lift the cover up against them, so it pushes the
 				// controls down into the room under them instead.
 				ui.Box(c.Key("over-cover")).Grow(1).Basis(0).MinHeight(npCoverTop)
-				// The cover flies out of the bar's as Now Playing opens.
-				a.npMorph(c, ui.Box(c.Key("cover-morph")).Size(coverSize, coverSize).AlignSelf(ui.Start)).Children(func() {
+				ui.Box(c.Key("cover-morph")).Size(coverSize, coverSize).AlignSelf(ui.Start).Children(func() {
 					a.npCover(c, tr, art, coverSize)
 				})
 
-				a.npRise(ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(24, 0, 16, 0), 1).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(24, 0, 16, 0).Children(func() {
 					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 						if r := pl.Radio(); r != "" {
 							a.radioChip(c, r)
@@ -356,10 +249,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
 					a.songMenu(c.Key("more"), tr, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
 				})
-				a.npRise(a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35)), 2)
+				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35))
 				// As tall with the quality's badge as without it: the badge goes
 				// while the next song loads, and the column would move with it.
-				a.npRise(ui.Row(c).Height(16).AlignItems(ui.Center), 2).Children(func() {
+				ui.Row(c).Height(16).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, clock(pl.Position())).SingleLine().Shrink(0).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 					ui.Spacer(c)
 					qualityBadge(c, pl.Stream())
@@ -370,10 +263,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 					}
 					ui.Text(c, status).SingleLine().Shrink(0).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				})
-				a.npRise(ui.Box(c).Margin(14, 0, 18, 0), 3).Children(func() {
+				ui.Box(c).Margin(14, 0, 18, 0).Children(func() {
 					a.transport(c, white, white.Alpha(0.45), accent, 28)
 				})
-				a.npRise(ui.Row(c).Padding(8, 16).Radius(999).Background(white.Alpha(0.08)).Justify(ui.Center), 4).Children(func() {
+				ui.Row(c).Padding(8, 16).Radius(999).Background(white.Alpha(0.08)).Justify(ui.Center).Children(func() {
 					a.volumeSlider(c, white.Alpha(0.7), white.Alpha(0.18), 140)
 					if iconButton(c.Key("tide-np-queue"), iconQueue, 18, white.Alpha(0.8), T("Queue")).Clicked() {
 						a.queueOpen = !a.queueOpen
@@ -383,7 +276,6 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 			})
 
 			pane := ui.Column(c.Key("pane")).Grow(1).Basis(0).MinWidth(0)
-			a.npRise(pane, 2)
 			pane.Children(func() {
 				// The pane starts where the cover does as tall as its room,
 				// below the tabs, which start level with the pane's top: they
@@ -519,17 +411,15 @@ func qualityBadge(c *ui.Context, st *music.Stream) {
 func (a *app) stageBar(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color) {
 	pl := a.pl
 	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		a.npRise(a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35)), 2)
+		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35))
 		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				if bmp := bitmap(art); bmp != nil {
-					cov := a.npMorph(c, ui.Box(c.Key(tr.ID)).Size(44, 44))
+					cov := ui.Box(c.Key(tr.ID)).Size(44, 44)
 					in := artIn(cov, bmp)
-					cov.Children(func() { artImage(c, bmp, a.npRadius(c, 8, 44), in) })
+					cov.Children(func() { artImage(c, bmp, 8, in) })
 				}
-				// All but the cover, which flies to the bar's, fade as the
-				// rest of Now Playing does.
-				a.npRise(ui.Row(c).Shrink(1).MinWidth(0).Gap(12).AlignItems(ui.Center), 3).Children(func() {
+				ui.Row(c).Shrink(1).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, tr.Name).FontSize(14).FontWeight(700).SingleLine()
 						a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(12).SingleLine()
@@ -538,8 +428,8 @@ func (a *app) stageBar(c *ui.Context, tr *music.Track, art *artwork, accent ui.C
 					a.songMenu(c.Key("more"), tr, 17, white.Alpha(0.6)).Margin(0, 0, 0, -10)
 				})
 			})
-			a.npRise(ui.Row(c), 3).Children(func() { a.transport(c, white, white.Alpha(0.45), white, 22) })
-			a.npRise(ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End), 4).Children(func() {
+			ui.Row(c).Children(func() { a.transport(c, white, white.Alpha(0.45), white, 22) })
+			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Children(func() {
 				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).SingleLine().Shrink(0).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 			})
 		})

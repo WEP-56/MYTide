@@ -129,9 +129,6 @@ func (a *app) playerBar(c *ui.Context) {
 							size = pill.AnimateTo("cover-size", size, ui.Animation{Duration: 240 * time.Millisecond})
 						}
 						mini := ui.Box(c.Key("mini-cover")).Size(size, size).Shrink(0)
-						if r := mini.LayoutBounds(); r.W > 0 {
-							a.npFrom = r
-						}
 						mini.Children(func() {
 							if tr != nil {
 								a.coverSeeded(c, tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 120, size, 18)

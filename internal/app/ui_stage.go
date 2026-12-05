@@ -103,7 +103,6 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 		}
 		f = min(40, max(28, w*.09))
 	}
-	a.npRise(box, 1)
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
 	// gone under it (ui_quiet.go).
 	dim, quiet := a.quietShown(c, box, tr, lines, loaded)

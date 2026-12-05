@@ -71,7 +71,7 @@ func (a *app) mobileSheets(c *ui.Context) {
 	height := float32(.76)
 	switch kind {
 	case "manage":
-		height = .36
+		height = .44 // four entries: plugins, settings, appearance, cloud sync
 	case "stage", "sleep", "install", "options":
 		height = .52
 	}
@@ -119,6 +119,10 @@ func (a *app) mobileSheets(c *ui.Context) {
 						}
 						if a.mobileAction(c, iconSettings, T("Settings"), "", false).Clicked() {
 							a.open(route{page: pageSettings})
+							a.history = nil
+						}
+						if a.mobileAction(c, iconPalette, T("Appearance"), "", false).Clicked() {
+							a.open(route{page: pageAppearance})
 							a.history = nil
 						}
 						if a.mobileAction(c, iconCloud, T("Cloud Sync"), "", false).Clicked() {
@@ -513,22 +517,6 @@ func (a *app) mobileSettings(c *ui.Context) {
 						}
 					}
 				})
-				names = []string{T("System"), T("Light"), T("Dark")}
-				modes := []string{"system", "light", "dark"}
-				value = names[0]
-				for i, m := range modes {
-					if s.Appearance == m {
-						value = names[i]
-					}
-				}
-				choose(c, T("Appearance"), value, names, func(v string) {
-					for i, n := range names {
-						if n == v {
-							s.Appearance = modes[i]
-							a.changed()
-						}
-					}
-				})
 				labels := []string{}
 				value = ""
 				for _, style := range playerStyles {
@@ -546,12 +534,6 @@ func (a *app) mobileSettings(c *ui.Context) {
 						}
 					}
 				})
-			})
-			group(T("Stage"), iconSparkles, func() {
-				if a.mobileAction(c, nil, T("Stage Style"), "", false).Clicked() {
-					a.mobileOpen("stage")
-				}
-				a.mobileToggle(c, T("Sparks"), "", &s.StageSparks)
 			})
 			group(T("Playback"), iconVolume, func() {
 				labels := []string{T("Standard"), T("High"), T("Lossless")}
@@ -608,10 +590,6 @@ func (a *app) mobileSettings(c *ui.Context) {
 						}
 					})
 				}
-			})
-			group(T("Experimental"), iconSparkles, func() {
-				a.mobileToggle(c, T("Smoke Progress Bar"), "", &s.Smoke)
-				a.mobileToggle(c, T("Fog Background"), "", &s.Fog)
 			})
 			group(T("About MYTide"), iconInfo, func() { a.aboutContent(c) })
 		})

@@ -111,8 +111,8 @@ func TestNowPlayingNoCoverFrame(t *testing.T) {
 	saveFrame(t, dir, "now-playing-no-cover.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves Now Playing growing out of the player bar's
-// cover, a frame every 50 ms, and shrinking back into it, in a sheet each.
+// With MM_FRAMES set, saves Now Playing sliding up from below the window, a
+// frame every 50 ms, and sliding back down, in a sheet each.
 func TestNowPlayingMotionFrames(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()

@@ -1,0 +1,77 @@
+package app
+
+import (
+	"os"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/i18n"
+)
+
+// The Appearance page is reachable from the app menu, and its stage cards
+// choose the stage's default style: the one chosen is kept, and the page
+// shows the effects that moved out of the settings.
+func TestAppearancePage(t *testing.T) {
+	i18n.SetLanguage(i18n.English)
+	a := newTestApp()
+	a.open(route{page: pageAppearance})
+	w, h := 1000, 760
+	if mobileShell {
+		w, h = 390, 844
+	}
+	tt := ui.NewTester(a.view, w, h)
+	settled(tt)
+	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Sparks", "Playback Effects", "Smoke on the Progress Bar", "Fog Backdrop"} {
+		if !tt.HasText(text) {
+			t.Fatalf("the page lacks %q", text)
+		}
+	}
+	for _, option := range []struct{ label, mode string }{{"Dark", "dark"}, {"Light", "light"}, {"Follow System", "system"}} {
+		var clickErr error
+		onMainThread(func() { clickErr = tt.Click(option.label) })
+		if clickErr != nil {
+			t.Fatal(clickErr)
+		}
+		settled(tt)
+		if a.settings.Appearance != option.mode {
+			t.Fatalf("theme choice %s: got %q", option.label, a.settings.Appearance)
+		}
+	}
+	if tt.HasText("Grow From the Cover") || tt.HasText("Experiments") {
+		t.Fatal("the removed setting or the old section is still shown")
+	}
+	if err := tt.Click("Tilt"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.StageStyle != "tilt" {
+		t.Fatalf("choosing a card did not set the style: %q", a.settings.StageStyle)
+	}
+	if err := tt.Click("Flow"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.StageStyle != "" {
+		t.Fatalf("the default card did not clear the style: %q", a.settings.StageStyle)
+	}
+	// The switch on the page is the setting.
+	clickSettingRole(t, tt, ui.RoleSwitch, "Sparks")
+	if !a.settings.StageSparks {
+		t.Fatal("the sparks switch did not turn on")
+	}
+	dir := os.Getenv("MM_FRAMES")
+	if dir == "" {
+		return
+	}
+	name := "appearance-desktop.png"
+	if mobileShell {
+		name = "appearance-mobile.png"
+	}
+	// Capture the Chinese dark appearance as well as the interaction fixture.
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(i18n.English)
+	tt.SetDark(true)
+	settled(tt)
+	saveFrame(t, dir, name, tt.Image())
+}

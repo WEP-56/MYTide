@@ -271,6 +271,20 @@ func TestMobileAccountActions(t *testing.T) {
 	if !a.mobilePage || a.route.page != pageCloudSync || a.mobile.sheetOpen {
 		t.Fatal("cloud sync did not open its independent mobile page")
 	}
+	// Appearance sits in the same drawer and opens its own page, where the
+	// stage cards and the effects moved from the settings are.
+	a.mobileOpen("manage")
+	mobileSettled(tt)
+	if err := tt.Click(T("Appearance")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	if !a.mobilePage || a.route.page != pageAppearance || a.mobile.sheetOpen {
+		t.Fatal("appearance did not open its independent mobile page")
+	}
+	if !tt.HasText(T("Stage")) || !tt.HasText(T("Fog Backdrop")) {
+		t.Fatal("the appearance page lacks the stage or the effects")
+	}
 }
 
 func TestMobileClearSearchReturnsToListening(t *testing.T) {

@@ -23,7 +23,7 @@ func (a *app) mobileView(c *ui.Context) {
 	theme := *c.Theme()
 	theme.Background, theme.Surface, theme.Text, theme.TextMuted = p.bg, p.card, p.text, p.muted
 	c.SetTheme(&theme)
-	a.npT, a.npStill = 1, true
+	a.npT = 1
 	a.nowPlaying = !a.mobilePage
 	// Android offers Escape before Back and checks these registrations to
 	// enable its back callback. Keep them on home too, so back stays in the app.
@@ -138,6 +138,8 @@ func (a *app) mobilePageTitle() string {
 		return T("Library")
 	case pageSettings:
 		return T("Settings")
+	case pageAppearance:
+		return T("Appearance")
 	case pageCloudSync:
 		return T("Cloud Sync")
 	case pagePlugins:

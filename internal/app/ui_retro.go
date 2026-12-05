@@ -81,8 +81,7 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 	pl := a.pl
 	bmp := bitmap(art)
 	parts := retroBitmaps()
-	radius := a.npRadius(c, 16, size)
-	deck := ui.Box(c.Key("turntable")).Fill().Radius(radius).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.6))
+	deck := ui.Box(c.Key("turntable")).Fill().Radius(16).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.6))
 	on := float32(0)
 	if pl.Playing() {
 		on = 1

@@ -18,6 +18,7 @@ type scrubState struct {
 	held       bool
 	active     bool // dragged since the last frame, to seek once let go
 	scope      progressScope
+	path       ui.Path // reuse the curve's command storage between paints
 	lastPos    float64
 	nextSample time.Time
 }
@@ -110,23 +111,18 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 		}
 		played := head - r.X
 		peak := st.scope.peak
-		pulse := peak * (1 - clamp01(played/24))
-		if wave && peak > .006 && played > 0 {
-			// A fine stroke leaves room for tall peaks even on the slim stage bar.
-			stroke := min(thick, 1.8)
-			var points [maxProgressPoints][2]float32
-			n := progressWavePoints(&points, r.X, cy, played, max(0, (r.H-stroke)/2), &st.scope)
-			p.StrokePolyline(points[:n], stroke, fill)
+		if wave && played > 0 {
+			drawProgressCurve(p, &st.path, r.X, cy, played, r.H, thick, fill, &st.scope)
 		} else if played > 0 {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: played, H: thick}, fill, thick/2)
 		}
-		if pulse > .01 || mobileShell {
-			base := thick + 2
+		if wave || mobileShell {
+			base := max(5, thick+2)
 			if mobileShell {
 				base = 10
 			}
-			hh := min(r.H-2, base+7*pulse)
-			p.Fill(ui.Rect{X: head - 1.5, Y: cy - hh/2, W: 3, H: hh}, fill, 1.5)
+			hh := min(r.H-2, base+4*peak)
+			p.Fill(ui.Rect{X: head - 1.5, Y: cy - hh/2, W: 3, H: hh}, fill.Mix(white, .16*peak).Alpha(1-clamp01(knob)), 1.5)
 		}
 		if knob > 0.01 {
 			k := 12 * knob
@@ -144,6 +140,42 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 		}
 	})
 	return s
+}
+
+// Midpoint quadratics share their tangent at each join. Endpoint control
+// points hold the exact start and playhead positions; no curve can overshoot
+// the samples' vertical bounds. Round caps also work for a flat silent trace.
+func progressCurve(path *ui.Path, points [][2]float32) {
+	path.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin)
+	if len(points) == 0 {
+		return
+	}
+	path.MoveTo(points[0][0], points[0][1])
+	for i := 0; i+1 < len(points); i++ {
+		a, b := points[i], points[i+1]
+		path.QuadTo(a[0], a[1], (a[0]+b[0])/2, (a[1]+b[1])/2)
+	}
+	last := points[len(points)-1]
+	path.QuadTo(last[0], last[1], last[0], last[1])
+}
+
+func drawProgressCurve(p *ui.Painter, path *ui.Path, x, cy, played, height, thick float32, fill ui.Color, scope *progressScope) {
+	// Use the same path at silence and at onset instead of swapping between
+	// a rectangle and a fine stroke at an arbitrary signal threshold.
+	activity := clamp01(scope.peak / .16)
+	activity = activity * activity * (3 - 2*activity)
+	stroke := lerp(thick, min(thick, 1.8), activity)
+	glow := 3 * activity
+	var points [maxProgressPoints][2]float32
+	n := progressWavePoints(&points, x, cy, played, max(0, (height-stroke-glow)/2), scope)
+	progressCurve(path, points[:n])
+	if activity > .001 {
+		p.StrokePath(path, stroke+glow, fill.Alpha(.12*activity))
+	}
+	p.StrokePathGradient(path, stroke, ui.LinearGradient{
+		Angle: 90, Oklab: true,
+		From: fill.Alpha(1 - .22*activity), To: fill.Mix(white, .18*activity),
+	})
 }
 
 // The trace is already aligned and band-limited. Keep its endpoints tied to

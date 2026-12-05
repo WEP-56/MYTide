@@ -105,6 +105,7 @@ func loadSettings() settings {
 		}
 		s.path = path
 	}
+	s.StageStyle = s.stageStyle()
 	return s
 }
 

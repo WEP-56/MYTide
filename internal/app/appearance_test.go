@@ -23,9 +23,14 @@ func TestAppearancePage(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, w, h)
 	settled(tt)
-	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Claddagh", "Fume", "Sonnet", "Tempera", "Sparks", "Playback Effects", "Progress Wave", "Player Background"} {
+	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Tempera", "Sparks", "Playback Effects", "Progress Wave", "Player Background"} {
 		if !tt.HasText(text) {
 			t.Fatalf("the page lacks %q", text)
+		}
+	}
+	for _, style := range stageStyles {
+		if tt.HasText(T(style.label)) != stageStyleAvailable(style.id) {
+			t.Fatalf("unexpected visibility for %s", style.id)
 		}
 	}
 	for _, option := range []struct{ label, mode string }{{"Dark", "dark"}, {"Light", "light"}, {"Follow System", "system"}} {

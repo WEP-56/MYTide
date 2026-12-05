@@ -295,7 +295,10 @@ func (a *app) mobileEmpty(c *ui.Context, label string) {
 func (a *app) mobileStageOptions(c *ui.Context) {
 	ui.Grid(c).Columns(3).Gap(10).Padding(8, 12, 16, 12).Children(func() {
 		for _, style := range stageStyles {
-			selected := a.settings.StageStyle == style.id
+			if !stageStyleAvailable(style.id) {
+				continue
+			}
+			selected := a.settings.stageStyle() == style.id
 			bg, fg := a.pal.card2, a.pal.text
 			if selected {
 				bg, fg = a.pal.text, a.pal.bg
@@ -313,6 +316,24 @@ func (a *app) mobileStageOptions(c *ui.Context) {
 		}
 	})
 	a.mobileToggle(c, T("Sparks"), "", &a.settings.StageSparks)
+	ui.Text(c, T("Player Background")).FontSize(15).FontWeight(700).Padding(16, 12, 8, 12)
+	ui.Grid(c.Key("stage-backgrounds")).Columns(2).Gap(10).Padding(8, 12, 16, 12).Role(ui.RoleRadioGroup).Label(T("Player Background")).Children(func() {
+		for i, style := range backdropStyles {
+			selected := i == a.settings.backdropIndex()
+			bg, border := a.pal.card2, a.pal.hairline
+			if selected {
+				bg, border = a.pal.tint.Alpha(.12), a.pal.tint
+			}
+			b := ui.ButtonBase(c.Key(style.id)).Column().MinWidth(0).Padding(8).Gap(6).Radius(16).Background(bg).Border(1, border).Role(ui.RoleRadio).Checked(selected).Label(T(style.label))
+			b.Children(func() {
+				ui.Image(c, backdropThumbnails()[style.id]).WidthPercent(100).Height(42).Fit(ui.Cover).Radius(8).AccessHidden(true)
+				ui.Text(c, T(style.label)).FontSize(12).FontWeight(700).SingleLine()
+			})
+			if b.Clicked() {
+				a.selectBackdrop(i)
+			}
+		}
+	})
 }
 func (a *app) mobileSourceOptions(c *ui.Context) {
 	for _, lib := range a.libs {

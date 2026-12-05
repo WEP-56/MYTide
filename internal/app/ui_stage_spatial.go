@@ -107,8 +107,8 @@ type blockSlot struct {
 }
 
 func (a *app) spatialScene(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent ui.Color) {
-	ring := a.settings.StageStyle == "claddagh"
-	scene := stageLayer(c.Key(a.settings.StageStyle))
+	ring := a.settings.stageStyle() == "claddagh"
+	scene := stageLayer(c.Key(a.settings.stageStyle()))
 	slots := ui.Local(scene, "blocks", func() [5]blockSlot { return [5]blockSlot{} })
 	block := func(i int) *stageBlock {
 		s := &slots[i%len(slots)]

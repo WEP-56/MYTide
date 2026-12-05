@@ -65,6 +65,9 @@ func (a *app) appearanceStage(c *ui.Context) {
 		ui.Box(c).Padding(12, 12).Children(func() {
 			ui.Row(c).Gap(10).Wrap().AlignItems(ui.Stretch).Children(func() {
 				for _, style := range stageStyles {
+					if !stageStyleAvailable(style.id) {
+						continue
+					}
 					a.stageStyleCard(c, style.id, T(style.label), stageStyleNote(style.id))
 				}
 			})
@@ -102,7 +105,7 @@ func stageStyleNote(id string) string {
 // as a phone is, the cards share the row; wide, each is a fixed width.
 func (a *app) stageStyleCard(c *ui.Context, id, label, note string) {
 	p := a.pal
-	chosen := a.settings.StageStyle == id
+	chosen := a.settings.stageStyle() == id
 	bg, border, ink := p.card, p.hairline, p.text
 	if chosen {
 		bg, border, ink = p.tint.Alpha(0.12), p.tint, p.text

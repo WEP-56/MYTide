@@ -389,3 +389,47 @@ func TestMobileStatusArea(t *testing.T) {
 	mobileSettled(tt)
 	check(a.pal.sidebar)
 }
+
+func TestMobileStageBackgroundPicker(t *testing.T) {
+	a := newTestApp()
+	a.settings.StageStyle = "sonnet"
+	if a.settings.stageStyle() != "" {
+		t.Fatal("old hidden selection still renders")
+	}
+	a.choosePane(paneStage)
+	tt := ui.NewTester(a.view, 390, 844)
+	mobileSettled(tt)
+	if err := tt.Click(T("Stage Style")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	for _, name := range []string{"Claddagh", "Fume", "Sonnet"} {
+		if tt.HasText(T(name)) {
+			t.Fatalf("hidden style %s in picker", name)
+		}
+	}
+	for _, name := range []string{"Flow", "Steps", "Tilt", "Tempera"} {
+		if !tt.HasText(T(name)) {
+			t.Fatalf("missing style %s", name)
+		}
+	}
+	if err := tt.Click(T("Tempera")); err != nil {
+		t.Fatal(err)
+	}
+	mobileSettled(tt)
+	for _, name := range []string{"Aurora Silk", "Default Background"} {
+		n, ok := tt.AccessByRole(ui.RoleRadio, T(name))
+		if !ok {
+			t.Fatal("missing backdrop")
+		}
+		if n.Bounds.Y > 700 {
+			tt.Scroll(230, 600, 0, n.Bounds.Y-500)
+			mobileSettled(tt)
+		}
+		clickSettingRole(t, tt, ui.RoleRadio, T(name))
+		mobileSettled(tt)
+		if backdropStyles[a.settings.backdropIndex()].label != name || a.settings.StageStyle != "tempera" || !a.mobile.sheetOpen {
+			t.Fatal("backdrop selection changed lyrics or closed picker")
+		}
+	}
+}

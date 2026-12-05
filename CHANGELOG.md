@@ -1,5 +1,12 @@
 # MYTide changes
 
+## 0.3.1 — Android stage controls and live progress waveform
+
+- Hide Claddagh, Fume and Sonnet on Android; old selections fall back to Flow. Desktop keeps all seven styles.
+- Add all six player backgrounds to Android's stage star menu, with previews and an independent saved selection.
+- Replace progress smoke with a live audio waveform, stabilized and drawn with smooth curves, a soft gradient and a breathing playhead.
+- See [release notes](docs/releases/v0.3.1.md) for downloads.
+
 ## 0.3.0 — Lyrics take the stage
 
 - Add Claddagh, Fume, Sonnet and Tempera lyric performances on Windows and Android.

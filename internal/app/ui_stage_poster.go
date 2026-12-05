@@ -269,11 +269,11 @@ type shotCache struct {
 }
 
 func (a *app) posterScene(c *ui.Context, l *lyrics.Line, index int, pos time.Duration, w, h, fade float32, accent ui.Color) {
-	tempera := a.settings.StageStyle == "tempera"
+	tempera := a.settings.stageStyle() == "tempera"
 	layer := stageLayer(c.Key(struct {
 		style string
 		line  int
-	}{a.settings.StageStyle, index})).Opacity(fade)
+	}{a.settings.stageStyle(), index})).Opacity(fade)
 	cache := ui.Local(layer, "shot", func() shotCache { return shotCache{} })
 	if cache.l != l || cache.index != index || cache.w != w || cache.h != h {
 		*cache = shotCache{l, index, w, h, makeLyricShot(c, l, index, w, h, tempera)}

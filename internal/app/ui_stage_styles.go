@@ -23,6 +23,19 @@ var stageStyles = []struct{ id, label string }{
 	{"tempera", N("Tempera")},
 }
 
+// Keep desktop performances intact while mobile exposes only the tested set.
+func stageStyleAvailable(id string) bool {
+	return !mobileShell || (id != "claddagh" && id != "fume" && id != "sonnet")
+}
+
+// Older Android installs may still have one of the hidden styles selected.
+func (s *settings) stageStyle() string {
+	if !stageStyleAvailable(s.StageStyle) {
+		return ""
+	}
+	return s.StageStyle
+}
+
 // stageStyleButton opens the stage effects menu from the immersive toolbar.
 func (a *app) stageStyleButton(c *ui.Context) {
 	b := ui.ButtonBase(c.Key("stage-style")).Size(38, 38).Radius(999).Center().
@@ -37,7 +50,10 @@ func (a *app) stageStyleButton(c *ui.Context) {
 	})
 	b.Menu(func(m *ui.Menu) {
 		for _, s := range stageStyles {
-			if m.Item(T(s.label)).Checked(a.settings.StageStyle == s.id).Chosen() && a.settings.StageStyle != s.id {
+			if !stageStyleAvailable(s.id) {
+				continue
+			}
+			if m.Item(T(s.label)).Checked(a.settings.stageStyle() == s.id).Chosen() && a.settings.stageStyle() != s.id {
 				a.settings.StageStyle = s.id
 				a.settings.save()
 			}

@@ -20,6 +20,9 @@ func TestKineticStageSeek(t *testing.T) {
 	a.settings.StageSparks = true
 	for _, style := range []string{"claddagh", "fume", "sonnet", "tempera"} {
 		t.Run(style, func(t *testing.T) {
+			if !stageStyleAvailable(style) {
+				t.Skip("hidden on mobile")
+			}
 			a.settings.StageStyle = style
 
 			for _, width := range []int{960, 390} {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"os"
 	"testing"
 
@@ -74,4 +75,38 @@ func TestAppearancePage(t *testing.T) {
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, name, tt.Image())
+}
+
+func TestBackdropPickerCards(t *testing.T) {
+	if mobileShell {
+		t.Skip("desktop appearance layout")
+	}
+	a := newTestApp()
+	a.settings.Fog = true
+	a.settings.StageStyle = "tilt"
+	a.open(route{page: pageAppearance})
+	tt := ui.NewTester(a.view, 1280, 1020)
+	tt.SetDark(true)
+	settled(tt)
+	for _, style := range backdropStyles {
+		if _, ok := tt.AccessByRole(ui.RoleRadio, T(style.label)); !ok {
+			t.Fatalf("missing card: %s", style.id)
+		}
+	}
+	clickSettingRole(t, tt, ui.RoleRadio, T("Aurora Silk"))
+	settled(tt)
+	if a.settings.Backdrop != "aurora" || a.settings.Fog || a.settings.StageStyle != "tilt" {
+		t.Fatal("card did not replace the legacy background independently of stage style")
+	}
+	if dir := os.Getenv("MM_FRAMES"); dir != "" {
+		i18n.SetLanguage(i18n.Chinese)
+		defer i18n.SetLanguage(i18n.English)
+		settled(tt)
+		saveFrame(t, dir, "background-picker.png", tt.Image())
+		if group, ok := tt.AccessByRole(ui.RoleRadioGroup, T("Player Background")); ok {
+			r := group.Bounds
+			area := image.Rect(int(r.X)-20, int(r.Y)-62, int(r.X+r.W)+20, int(r.Y+r.H)+20)
+			saveFrame(t, dir, "background-cards.png", tt.Image().SubImage(area))
+		}
+	}
 }

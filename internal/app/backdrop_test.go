@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"image"
 	"image/draw"
+	"image/jpeg"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -109,5 +111,48 @@ func TestBackdropPrograms(t *testing.T) {
 				t.Fatal("background produced identical frames")
 			}
 		})
+	}
+}
+
+// Set MYTIDE_BACKDROP_THUMBS to the thumbnail asset directory to refresh the stills.
+func TestExportBackdropThumbnails(t *testing.T) {
+	dir := os.Getenv("MYTIDE_BACKDROP_THUMBS")
+	if dir == "" {
+		t.Skip("thumbnail export")
+	}
+	samples := map[string]ui.Color{
+		"default": ui.Hex("#78859b"), "fog": ui.Hex("#719fcd"), "caustics": ui.Hex("#389fba"),
+		"aurora": ui.Hex("#52bf9e"), "nebula": ui.Hex("#9a70d1"), "horizon": ui.Hex("#b77b9b"),
+	}
+	for _, style := range backdropStyles {
+		tint, ok := samples[style.id]
+		if !ok {
+			t.Fatalf("missing sample tint for %s", style.id)
+		}
+		img := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+				if style.id != "default" {
+					style.draw(p, r, tint, 4.5, 0.38, 0.28, 0.18)
+					return
+				}
+				// The desktop backdrop's two soft highlights, at thumbnail scale.
+				p.Fill(r, tint.Mix(ui.Hex("#1d1c19"), 0.72), 0)
+				k := r.W / 960
+				p.Fill(ui.Rect{X: -130 * k, Y: -160 * k, W: 560 * k, H: 560 * k}, white.Alpha(.045), 280*k)
+				p.Fill(ui.Rect{X: r.W - 520*k, Y: r.H - 430*k, W: 640 * k, H: 640 * k}, white.Alpha(.065), 320*k)
+			})
+		}, 288, 144).Image()
+		f, err := os.Create(filepath.Join(dir, style.id+".jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = jpeg.Encode(f, img, &jpeg.Options{Quality: 92})
+		closeErr := f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if closeErr != nil {
+			t.Fatal(closeErr)
+		}
 	}
 }

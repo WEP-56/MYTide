@@ -21,6 +21,8 @@ func (a *app) appearancePage(c *ui.Context) {
 		}
 		a.appearanceTheme(c)
 		a.appearanceStage(c)
+		a.appearanceBackdrops(c)
+		a.appearancePlayerStyles(c)
 		a.appearanceEffects(c)
 	})
 }
@@ -51,15 +53,6 @@ func (a *app) appearanceEffects(c *ui.Context) {
 		settingsRowView(c, p, T("Smoke on the Progress Bar"), T("The progress bar turns into a light trailing smoke, moving with the music."), func() {
 			if ui.Switch(c.Key("smoke"), &s.Smoke).Label(T("Smoke on the Progress Bar")).Changed() {
 				a.changed()
-			}
-		})
-		settingsRowView(c, p, T("Player Background"), T("Choose the background behind the cover and lyrics."), func() {
-			labels := make([]string, len(backdropStyles))
-			for i, style := range backdropStyles {
-				labels[i] = style.label
-			}
-			if i, ok := choice(c, "backdrop", T("Player Background"), labels, s.backdropIndex()); ok {
-				a.selectBackdrop(i)
 			}
 		})
 	})

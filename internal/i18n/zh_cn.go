@@ -244,7 +244,7 @@ var zhCN = map[string]string{
 	"Fill in %s for it to work":  "填写%s后才能使用",
 	"Flow":                       "流光",
 	"Player Background":          "播放页背景",
-	"Choose the background behind the cover and lyrics.": "选择封面与歌词背后的背景。",
+	"Choose a look for the player. Its colors follow the album cover.": "点击选择背景，实际颜色随专辑封面变化。",
 	"Default Background": "默认背景",
 	"Tidal Caustics":     "潮汐焦散",
 	"Aurora Silk":        "极光绸带",

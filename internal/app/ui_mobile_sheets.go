@@ -517,23 +517,6 @@ func (a *app) mobileSettings(c *ui.Context) {
 						}
 					}
 				})
-				labels := []string{}
-				value = ""
-				for _, style := range playerStyles {
-					labels = append(labels, T(style.label))
-					if style.id == s.PlayerStyle {
-						value = T(style.label)
-					}
-				}
-				choose(c, T("Now Playing Style"), value, labels, func(v string) {
-					for _, style := range playerStyles {
-						if T(style.label) == v {
-							s.PlayerStyle = style.id
-							a.changed()
-							go retroBitmaps()
-						}
-					}
-				})
 			})
 			group(T("Playback"), iconVolume, func() {
 				labels := []string{T("Standard"), T("High"), T("Lossless")}

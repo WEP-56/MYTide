@@ -29,6 +29,11 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 // streak brightening to the playhead, which glows and trails smoke that
 // rises and fades, thicker as the music is louder.
 func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
+	return a.scrubberTrack(c, st, track, fill, height, smoke, 4)
+}
+
+// The stage uses a finer line without shrinking the seek target.
+func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, lineWidth float32) ui.Element {
 	pl := a.pl
 	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
@@ -59,9 +64,9 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		pl.Seek(secs(min(st.v, max(0, dur-1))))
 	}
 	hot := s.Hovered() || pressed
-	thick := float32(4)
+	thick := lineWidth
 	if hot {
-		thick = 6
+		thick = lineWidth + 2
 	}
 	thick = s.AnimateTo("thick", thick, ui.Snappy)
 	knob := float32(0)
@@ -402,8 +407,12 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 				playBg = a.currentArtPal().accent
 			}
 			playFg := readableOn(playBg)
-			play := playButton(c.Key("play"), pl.Playing(), 20, playFg)
-			play.Size(46, 46).Radius(999).Background(play.AnimateColor("play-bg", playBg, ui.Animation{Duration: 360 * time.Millisecond}))
+			diameter, glyph := float32(46), float32(20)
+			if size < 20 {
+				diameter, glyph = 32, 16
+			} // Compact stage transport.
+			play := playButton(c.Key("play"), pl.Playing(), glyph, playFg)
+			play.Size(diameter, diameter).Radius(999).Background(play.AnimateColor("play-bg", playBg, ui.Animation{Duration: 360 * time.Millisecond}))
 			if play.Hovered() {
 				shadowFloat(play, a.pal)
 			} else {

@@ -410,27 +410,27 @@ func qualityBadge(c *ui.Context, st *music.Stream) {
 // it is, and the controls.
 func (a *app) stageBar(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color) {
 	pl := a.pl
-	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35))
-		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).WidthPercent(90).MaxWidth(680).AlignSelf(ui.Center).Padding(0, 0, 14, 0).Gap(2).Children(func() {
+		a.scrubberTrack(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.15), white.Alpha(0.60), 16, accent.Mix(white, 0.35), 2)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
 				if bmp := bitmap(art); bmp != nil {
-					cov := ui.Box(c.Key(tr.ID)).Size(44, 44)
+					cov := ui.Box(c.Key(tr.ID)).Size(30, 30)
 					in := artIn(cov, bmp)
-					cov.Children(func() { artImage(c, bmp, 8, in) })
+					cov.Children(func() { artImage(c, bmp, 6, in) })
 				}
-				ui.Row(c).Shrink(1).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Shrink(1).MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, tr.Name).FontSize(14).FontWeight(700).SingleLine()
-						a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(12).SingleLine()
+						ui.Text(c, tr.Name).FontSize(12).FontWeight(600).SingleLine()
+						a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(10.5).SingleLine()
 					})
-					a.likeButton(c.Key("like"), tr, 17, white.Alpha(0.6))
-					a.songMenu(c.Key("more"), tr, 17, white.Alpha(0.6)).Margin(0, 0, 0, -10)
+					a.likeButton(c.Key("like"), tr, 15, white.Alpha(0.55))
+					a.songMenu(c.Key("more"), tr, 15, white.Alpha(0.55))
 				})
 			})
-			ui.Row(c).Children(func() { a.transport(c, white, white.Alpha(0.45), white, 22) })
+			ui.Row(c).Children(func() { a.transport(c, white.Alpha(.86), white.Alpha(.48), white, 18) })
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Children(func() {
-				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).SingleLine().Shrink(0).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
+				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).SingleLine().Shrink(0).FontSize(10.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 			})
 		})
 	})

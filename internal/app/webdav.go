@@ -20,13 +20,14 @@ import (
 )
 
 type webDAVConfig struct {
-	PluginOnly bool      `json:"pluginOnly,omitempty"`
-	LastSync   time.Time `json:"lastSync,omitzero"`
-	URL        string    `json:"url"`
-	Username   string    `json:"username"`
-	Enabled    bool      `json:"enabled"`
-	Secret     string    `json:"secret"`
-	Device     string    `json:"device"`
+	SyncSearchHistory bool      `json:"syncSearchHistory,omitempty"`
+	PluginOnly        bool      `json:"pluginOnly,omitempty"`
+	LastSync          time.Time `json:"lastSync,omitzero"`
+	URL               string    `json:"url"`
+	Username          string    `json:"username"`
+	Enabled           bool      `json:"enabled"`
+	Secret            string    `json:"secret"`
+	Device            string    `json:"device"`
 }
 type webDAVCredentials struct {
 	Password string `json:"password"`
@@ -286,6 +287,11 @@ func (a *app) webDAVSettings(c *ui.Context) {
 				d.draft.PluginOnly = !on
 			}
 		})
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("Sync search history (optional)")).FontSize(13).Grow(1)
+			ui.Switch(c.Key("dav-search-history"), &d.draft.SyncSearchHistory).Label(T("Sync search history (optional)")).Disabled(d.busy || d.saving)
+		})
+		ui.Text(c, T("Off by default. When enabled, merge the latest 20 searches; clearing history also clears it on synchronized devices.")).FontSize(12).TextColor(a.pal.muted)
 		field := func(key, label string, value *string, secret bool) {
 			// Connection drafts never mutate the active account until saved.
 			ui.Text(c, T(label)).FontSize(12).FontWeight(600)
@@ -455,6 +461,7 @@ func (a *app) onSyncUI(ctx context.Context, fn func() error) error {
 //  5. installMissing:  silently fetch plugins the server has and this lacks
 //  6. restoreAuth:     apply sign-ins that are newer than what is here
 type syncPlan struct {
+	syncSearch       bool
 	listeningHistory listeningHistory
 	listeningFile    string
 	listeningBefore  listeningContent
@@ -493,6 +500,9 @@ func (a *app) syncWebDAV(ctx context.Context, config webDAVConfig, plugins []*pl
 	if err := a.prepareListening(plan, config); err != nil {
 		return plan.issues, err
 	}
+	if err := a.prepareSearchHistory(plan, config); err != nil {
+		return plan.issues, err
+	}
 	if err := plan.merge(); err != nil {
 		return plan.issues, err
 	}
@@ -509,6 +519,7 @@ func (a *app) syncWebDAV(ctx context.Context, config webDAVConfig, plugins []*pl
 	a.syncProgress(ctx, T("Restoring sign-ins…"))
 	a.restoreAuth(plan)
 	a.finishListening(plan)
+	a.finishSearchHistory(plan)
 	return plan.issues, ctx.Err()
 }
 

@@ -115,10 +115,11 @@ func (p *Player) remoteFailed(src music.Source, err error) {
 
 // loadRemote tells src to play the track at order[at], if play, or else just
 // keeps it, to tell once asked: a session picked up shouldn't start anything.
-func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, play bool, from time.Duration) {
+func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, play bool, from time.Duration, show func()) {
 	r := &remote{src: src}
 	p.remote = r
 	if !play {
+		show()
 		p.loading = false
 		p.sync()
 		return
@@ -136,6 +137,7 @@ func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, pla
 				p.loadFailed(src.Info().ID, err, at, skipped, dir)
 				return
 			}
+			show()
 			r.started, r.running = true, true
 			r.pos, r.at, r.command = from, p.now(), p.now()
 			p.pending = 0

@@ -237,6 +237,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 		p.shuffleOrder(start)
 		start = 0
 	}
+	p.at = -1 // the old queue's index must not address the replacement queue
 	p.loadSkipping(max(start, 0), 0, dir, true, 0)
 }
 
@@ -791,9 +792,10 @@ func (p *Player) stop() {
 // Which way a load goes past a track that can't play: on to the next, back to
 // the one before, or nowhere, staying on it to say why.
 const (
-	forward = 1
-	back    = -1
-	stay    = 0
+	forward         = 1
+	back            = -1
+	stay            = 0
+	maxLoadAttempts = 10
 )
 
 // load plays the track at order[at], skipping those that cannot play.
@@ -837,6 +839,15 @@ func (p *Player) record() {
 // loadSkipping loads the track at order[at], to play or not, from from,
 // skipping those that cannot play the way dir goes: skipped of them so far.
 func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duration) {
+	if len(p.order) == 0 {
+		return
+	}
+	// Skip explicitly unavailable entries without announcing, resolving their
+	// streams or recursively walking an arbitrarily long queue.
+	for dir != stay && p.queue[p.order[at]].Unavailable && skipped+1 < min(len(p.order), maxLoadAttempts) {
+		at = (at + dir + len(p.order)) % len(p.order)
+		skipped++
+	}
 	if play && p.BeforePlay != nil && !p.BeforePlay() {
 		play = false
 	}
@@ -849,20 +860,25 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	p.stop()
 	p.gen++
 	gen := p.gen
-	p.at = at
-	p.track = &t
 	p.loading, p.playing, p.err = true, play, ""
 	p.awaiting = false
-	p.lyrics, p.lyricsLoaded = nil, false
 	p.pending = from
-	p.recorded = ""
-	p.announce(&t, nil)
-	p.refill()
-
-	p.loadCover(gen, &t)
-	p.loadLyrics(gen, src, t)
+	shown := skipped == 0 || p.track == nil || p.at < 0
+	show := func() {
+		if !shown {
+			p.showTrack(at, &t, src, gen)
+			shown = true
+		}
+	}
+	if shown {
+		p.showTrack(at, &t, src, gen)
+	}
+	if t.Unavailable {
+		p.loadFailed(t.Source, music.ErrUnavailable, at, skipped, dir)
+		return
+	}
 	if src != nil && src.Info().Playback == music.PlaybackRemote {
-		p.loadRemote(gen, src, at, skipped, dir, play, from)
+		p.loadRemote(gen, src, at, skipped, dir, play, from, show)
 		return
 	}
 	quality := music.Qualities[len(music.Qualities)/2]
@@ -884,6 +900,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 				p.loadFailed(t.Source, err, at, skipped, dir)
 				return
 			}
+			show()
 			p.stream, p.info = s, info
 			p.gain = normGain(info)
 			p.watch = &watched{stream: s, now: p.now, ended: func() { p.post(func() {}) }}
@@ -915,6 +932,16 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 			p.getAhead(quality)
 		})
 	}()
+}
+
+func (p *Player) showTrack(at int, t *music.Track, src music.Source, gen int) {
+	p.at, p.track = at, t
+	p.lyrics, p.lyricsLoaded = nil, false
+	p.recorded = ""
+	p.announce(t, nil)
+	p.refill()
+	p.loadCover(gen, t)
+	p.loadLyrics(gen, src, *t)
 }
 
 // loadCover shows the system the cover of t, once it has it.
@@ -969,6 +996,7 @@ func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 // dir goes, unless it stays, nothing in the queue can play, or the listener has
 // to do something first, which would stop the next track too.
 func (p *Player) loadFailed(source string, err error, at, skipped, dir int) {
+	p.loading = false
 	p.err = errorText(err)
 	if errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup) {
 		p.playing = false
@@ -978,10 +1006,16 @@ func (p *Player) loadFailed(source string, err error, at, skipped, dir int) {
 		p.sync()
 		return
 	}
-	if dir != stay && skipped+1 < len(p.order) {
+	// A timeout or a service refusal does not prove a song cannot play.
+	// Stop and retain the reason instead of walking the listener's library.
+	permanent := errors.Is(err, music.ErrUnavailable) || errors.Is(err, music.ErrUnsupported) || errors.Is(err, errNoSource)
+	if permanent && dir != stay && skipped+1 < min(len(p.order), maxLoadAttempts) {
 		next := (at + dir + len(p.order)) % len(p.order)
 		p.loadSkipping(next, skipped+1, dir, p.playing, 0)
 		return
+	}
+	if permanent && dir != stay && skipped+1 >= maxLoadAttempts && len(p.order) > maxLoadAttempts {
+		p.err = i18n.T("Too many songs couldn't play. Choose another song or check the source.")
 	}
 	p.playing = false
 	p.sync()
@@ -1013,6 +1047,12 @@ var errNoSource = errors.New("player: no such source")
 // there, or else streamed into the cache, and kept once it has all come in.
 // What failed ahead is asked for again: it may have been a moment's.
 func (p *Player) open(src music.Source, t music.Track, quality string, pre *ahead) (*music.Stream, stream, error) {
+	if t.Unavailable {
+		if pre != nil {
+			pre.close()
+		}
+		return nil, nil, music.ErrUnavailable
+	}
 	if src == nil {
 		if pre != nil {
 			pre.close()

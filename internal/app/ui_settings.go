@@ -305,6 +305,9 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		add("network", T("Network"), iconSettings, func(row settingsRow, block settingsBlock) { a.proxySettings(c, row) })
 		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) { a.desktopLyricsSettings(c, row, block) })
 	}
+	if hotkeysAvailable() {
+		add("hotkeys", T("Global shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) { a.hotkeySettingsView(c, row, block) })
+	}
 	add("cache", T("Cache"), iconDatabase, func(row settingsRow, block settingsBlock) {
 		row(T("Song Cache"), Tf("Songs from elsewhere are kept here to play again at once, without the network. %s", a.cacheUsage()), func() {
 			labels := make([]string, len(cacheLimits))

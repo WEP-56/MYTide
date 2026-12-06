@@ -41,6 +41,7 @@ func (i *Inventory) load() error {
 	return nil
 }
 func metadata(d Document) Document {
+	d.SearchHistory = nil
 	d.Listening = nil // playback bookmarks have a separate per-connection store
 	d.Entries = slices.Clone(d.Entries)
 	for at, e := range d.Entries {

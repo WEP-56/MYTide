@@ -57,6 +57,10 @@ func (a *app) searchFor(r route) {
 
 // loadSearch loads the first page of a search, unless it has, or again.
 func (a *app) loadSearch(r route, again bool) {
+	// The mobile search page initially shows history, not results for an empty query.
+	if strings.TrimSpace(r.query) == "" {
+		return
+	}
 	lib := a.libOf(r.src)
 	if lib == nil || lib.searches[r] != nil && !again {
 		return
@@ -104,13 +108,11 @@ func (a *app) rememberSearch(q string) {
 			history = append(history, s)
 		}
 	}
-	a.settings.SearchHistory = history
-	a.settings.save()
+	a.keepSearchHistory(history, q, false)
 }
 
 func (a *app) clearSearchHistory() {
-	a.settings.SearchHistory = nil
-	a.settings.save()
+	a.keepSearchHistory(nil, "", true)
 }
 
 func (a *app) searchPage(c *ui.Context) {

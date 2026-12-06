@@ -68,6 +68,7 @@ type app struct {
 	art             *artCache
 	imageCache      *music.ImageCache
 	developer       developerState
+	hotkeys         hotkeyState
 	proxyEdit       *proxyDraft
 	dlyr            *desktopLyrics
 	screen          fullscreenWindow
@@ -437,6 +438,9 @@ func Run() error {
 		a.win.OnRestore(func() { a.syncDisplayAwake(a.win.IsVisible()) })
 		a.syncDisplayAwake(a.win.IsVisible() && !a.win.IsMinimized())
 		a.setMenu()
+		if err := a.applyHotkeys(a.settings.Hotkeys, false); err != nil {
+			a.hotkeys.status = err.Error()
+		}
 		a.boot()
 		if !mobileShell {
 			a.syncDesktopLyrics()
@@ -493,6 +497,7 @@ func Run() error {
 	// Windows leaves an icon in the notification area after its app until
 	// the pointer passes over it.
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.releaseHotkeys()
 		if a.dlyr != nil {
 			a.dlyr.close()
 		}

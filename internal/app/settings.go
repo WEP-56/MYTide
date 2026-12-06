@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"mygo-music/internal/davsync"
 	"mygo-music/internal/i18n"
 )
 
@@ -106,9 +107,11 @@ type settings struct {
 	LowOverhead      bool `json:"lowOverhead,omitempty"`
 	KeepDisplayAwake bool `json:"keepDisplayAwake,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
-	SearchHistory []string `json:"searchHistory,omitempty"`
-	ProxyMode     string   `json:"proxyMode,omitempty"`
-	ProxyURL      string   `json:"proxyURL,omitempty"`
+	SearchHistoryState *davsync.SearchHistory `json:"searchHistoryState,omitempty"`
+	SearchHistory      []string               `json:"searchHistory,omitempty"`
+	Hotkeys            hotkeySettings         `json:"hotkeys,omitzero"`
+	ProxyMode          string                 `json:"proxyMode,omitempty"`
+	ProxyURL           string                 `json:"proxyURL,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }

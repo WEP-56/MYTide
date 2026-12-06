@@ -49,7 +49,7 @@ func (p *Player) getAhead(quality string) {
 		}
 		p.dropAhead()
 	}
-	if !ok {
+	if !ok || t.Unavailable {
 		return
 	}
 	src := p.sourceOf(&t)

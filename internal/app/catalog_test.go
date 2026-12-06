@@ -150,6 +150,9 @@ func TestSearchLoadsMore(t *testing.T) {
 // A search before, from the empty field's popup, searches again, clicked
 // or chosen with the arrows; it was lost when its option was keyed anew.
 func TestSearchHistoryChoice(t *testing.T) {
+	if mobileShell {
+		t.Skip("desktop combobox navigation; mobile history chips have their own test")
+	}
 	for _, keys := range []bool{false, true} {
 		a := newTestApp()
 		asked := fakeSearch(a)

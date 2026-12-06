@@ -101,9 +101,10 @@ func newerPresence(a, b *Presence) bool {
 }
 
 type Document struct {
-	Version   int        `json:"version"`
-	Entries   []Entry    `json:"plugins"`
-	Listening *Listening `json:"listening,omitempty"`
+	SearchHistory *SearchHistory `json:"searchHistory,omitempty"`
+	Version       int            `json:"version"`
+	Entries       []Entry        `json:"plugins"`
+	Listening     *Listening     `json:"listening,omitempty"`
 }
 
 // Listening is a versioned, encrypted playback bookmark. The application
@@ -144,6 +145,14 @@ var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 func (d Document) Validate() error {
 	if (d.Version != 1 && d.Version != 2) || len(d.Entries) > MaxEntries {
 		return errors.New("unsupported or oversized sync document")
+	}
+	if d.SearchHistory != nil {
+		if d.Version < 2 {
+			return errors.New("search history requires sync version 2")
+		}
+		if err := d.SearchHistory.Validate(); err != nil {
+			return err
+		}
 	}
 	if l := d.Listening; l != nil {
 		if d.Version < 2 || l.Generation == 0 || l.Generation > 1<<53 || len(l.Event) != 32 || len(l.Session) > 1<<20 || len(l.Source) > 128 || len(l.Session) > 0 && !json.Valid(l.Session) {
@@ -207,6 +216,7 @@ func Merge(remote, local Document) (Document, error) {
 		return Document{}, err
 	}
 	out := Document{Version: max(remote.Version, local.Version), Entries: append([]Entry(nil), remote.Entries...)}
+	out.SearchHistory = MergeSearchHistory(remote.SearchHistory, local.SearchHistory)
 	out.Listening = remote.Listening
 	if NewerListening(local.Listening, remote.Listening) {
 		out.Listening = local.Listening

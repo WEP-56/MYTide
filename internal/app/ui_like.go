@@ -191,6 +191,12 @@ func (a *app) likeButton(c *ui.Context, tr *music.Track, size float32, color ui.
 	wrap := ui.Box(c).Center()
 	var b ui.Element
 	wrap.Children(func() { b = iconButton(c, icon, size, color, label) })
+	if a.lowOverhead() {
+		if b.Clicked() {
+			a.toggleLike(tr)
+		}
+		return wrap
+	}
 	scale := b.AnimateTo("pop", 1, ui.Animation{Spring: ui.SpringOptions{Duration: 550 * time.Millisecond, Bounce: 0.55}})
 	b.Scale(scale, scale)
 	burst := ui.Local(wrap, "burst", func() time.Time { return time.Time{} })

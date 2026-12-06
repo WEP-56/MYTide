@@ -17,6 +17,11 @@ func FetchVersion(ctx context.Context, repo, version, dir string) (*Pending, err
 	if version == "" || len(version) > 200 {
 		return nil, errors.New("missing plugin version")
 	}
+	if hostPlatform == "android" {
+		if _, err := RepositoryCompatibility(ctx, canonical, version, hostPlatform); err != nil {
+			return nil, err
+		}
+	}
 	var rel struct {
 		Tag    string `json:"tag_name"`
 		Zip    string `json:"zipball_url"`
@@ -40,11 +45,13 @@ func FetchVersion(ctx context.Context, repo, version, dir string) (*Pending, err
 		for i, a := range rel.Assets {
 			names[i] = a.Name
 		}
-		if at := pickAsset(names, runtime.GOOS, runtime.GOARCH); at >= 0 {
+		if at := pickAsset(names, hostPlatform, runtime.GOARCH); at >= 0 {
 			archive = rel.Assets[at].URL
 			if withToken() && rel.Assets[at].API != "" {
 				archive = rel.Assets[at].API
 			}
+		} else if onlyOtherPlatformAssets(names, hostPlatform, runtime.GOARCH) {
+			return nil, &UnsupportedPlatform{hostPlatform, "release only contains packages for other platforms"}
 		}
 	} else {
 		// Only immutable commit IDs may bypass release lookup, not arbitrary branches.

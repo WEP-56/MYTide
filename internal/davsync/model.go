@@ -1,5 +1,5 @@
-// Package davsync synchronizes only plugin origins and explicitly declared
-// authentication, as encrypted files in one WebDAV folder.
+// Package davsync synchronizes plugin presence, declared authentication and
+// optional listening bookmarks, as encrypted files in one WebDAV folder.
 //
 // # Files
 //
@@ -20,7 +20,8 @@
 //
 // # Merging
 //
-// Merge is a union of plugin entries, per plugin ID. Authentication records
+// Merge retains plugin entries and explicit deletion records per plugin ID.
+// A later explicit installation advances its presence generation. Authentication records
 // are ordered by generation, then by whether they are a logout, then by event
 // and revision; the higher wins. The effect is that a logout on one device
 // outranks a token refresh on another, and only a deliberate later login, which
@@ -59,15 +60,75 @@ type Auth struct {
 }
 
 type Entry struct {
-	ID      string `json:"id"`
-	Repo    string `json:"repo,omitempty"`
-	Version string `json:"version,omitempty"`
-	Auth    *Auth  `json:"auth,omitempty"`
+	Platforms       []string  `json:"platforms,omitempty"`
+	RequiresProcess bool      `json:"requiresProcess,omitempty"`
+	ID              string    `json:"id"`
+	Repo            string    `json:"repo,omitempty"`
+	Version         string    `json:"version,omitempty"`
+	Auth            *Auth     `json:"auth,omitempty"`
+	Presence        *Presence `json:"presence,omitempty"`
+}
+
+// Presence records an explicit install/remove. Absence from a device snapshot
+// is not a deletion. At the same generation removal wins; reinstall advances it.
+type Presence struct {
+	Generation uint64 `json:"generation"`
+	Event      string `json:"event"`
+	Deleted    bool   `json:"deleted,omitempty"`
+}
+
+func (e Entry) Deleted() bool { return e.Presence != nil && e.Presence.Deleted }
+func presenceGeneration(p *Presence) uint64 {
+	if p == nil {
+		return 0
+	}
+	return p.Generation
+}
+func newerPresence(a, b *Presence) bool {
+	if presenceGeneration(a) != presenceGeneration(b) {
+		return presenceGeneration(a) > presenceGeneration(b)
+	}
+	if a == nil {
+		return false
+	}
+	if b == nil {
+		return true
+	}
+	if a.Deleted != b.Deleted {
+		return a.Deleted
+	}
+	return a.Event > b.Event
 }
 
 type Document struct {
-	Version int     `json:"version"`
-	Entries []Entry `json:"plugins"`
+	Version   int        `json:"version"`
+	Entries   []Entry    `json:"plugins"`
+	Listening *Listening `json:"listening,omitempty"`
+}
+
+// Listening is a versioned, encrypted playback bookmark. The application
+// validates the session payload before applying it; it never starts playback.
+type Listening struct {
+	Generation uint64          `json:"generation"`
+	Event      string          `json:"event"`
+	Source     string          `json:"source,omitempty"`
+	Session    json.RawMessage `json:"session,omitempty"`
+}
+
+func NewerListening(a, b *Listening) bool {
+	if a == nil {
+		return false
+	}
+	if b == nil {
+		return true
+	}
+	if a.Generation != b.Generation {
+		return a.Generation > b.Generation
+	}
+	if a.Event != b.Event {
+		return a.Event > b.Event
+	}
+	return Digest(a) > Digest(b)
 }
 
 func NewEvent() string { b := make([]byte, 16); rand.Read(b); return hex.EncodeToString(b) }
@@ -81,8 +142,16 @@ var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
 func (d Document) Validate() error {
-	if d.Version != 1 || len(d.Entries) > MaxEntries {
+	if (d.Version != 1 && d.Version != 2) || len(d.Entries) > MaxEntries {
 		return errors.New("unsupported or oversized sync document")
+	}
+	if l := d.Listening; l != nil {
+		if d.Version < 2 || l.Generation == 0 || l.Generation > 1<<53 || len(l.Event) != 32 || len(l.Session) > 1<<20 || len(l.Source) > 128 || len(l.Session) > 0 && !json.Valid(l.Session) {
+			return errors.New("invalid listening state")
+		}
+		if _, err := hex.DecodeString(l.Event); err != nil {
+			return errors.New("invalid listening state event")
+		}
 	}
 	seen := map[string]bool{}
 	for _, e := range d.Entries {
@@ -90,6 +159,22 @@ func (d Document) Validate() error {
 			return errors.New("invalid or duplicate plugin ID")
 		}
 		seen[e.ID] = true
+		if len(e.Platforms) > 16 {
+			return errors.New("invalid plugin platforms")
+		}
+		for _, p := range e.Platforms {
+			if len(p) > 32 {
+				return errors.New("invalid plugin platform")
+			}
+		}
+		if p := e.Presence; p != nil {
+			if d.Version < 2 || p.Generation == 0 || p.Generation > 1<<53 || len(p.Event) != 32 || (p.Deleted && e.Auth != nil) {
+				return errors.New("invalid plugin presence record")
+			}
+			if _, err := hex.DecodeString(p.Event); err != nil {
+				return errors.New("invalid plugin presence event")
+			}
+		}
 		if e.Repo != "" && (!repoPattern.MatchString(e.Repo) || strings.Contains(e.Repo, "..") || len(e.Repo) > 200) {
 			return errors.New("invalid plugin repository")
 		}
@@ -108,7 +193,10 @@ func (d Document) Validate() error {
 	return nil
 }
 
-// Merge is a union, never an uninstall. Explicit account events outrank token
+// Merge retains explicit removal records so old snapshots cannot resurrect a
+// plugin. Version 2 prevents older clients, which ignore removal fields, from
+// silently undoing a deletion. Version 1 snapshots remain readable.
+// Explicit account events outrank token
 // refreshes in older generations. Concurrent logout wins over concurrent login;
 // a later deliberate login advances the generation again.
 func Merge(remote, local Document) (Document, error) {
@@ -118,7 +206,11 @@ func Merge(remote, local Document) (Document, error) {
 	if err := local.Validate(); err != nil {
 		return Document{}, err
 	}
-	out := Document{Version: 1, Entries: append([]Entry(nil), remote.Entries...)}
+	out := Document{Version: max(remote.Version, local.Version), Entries: append([]Entry(nil), remote.Entries...)}
+	out.Listening = remote.Listening
+	if NewerListening(local.Listening, remote.Listening) {
+		out.Listening = local.Listening
+	}
 	for _, l := range local.Entries {
 		at := -1
 		for i, r := range out.Entries {
@@ -135,8 +227,37 @@ func Merge(remote, local Document) (Document, error) {
 		if !strings.EqualFold(r.Repo, l.Repo) {
 			return Document{}, fmt.Errorf("plugin %s has a different repository", l.ID)
 		}
-		if newer(l.Auth, r.Auth) {
-			out.Entries[at] = l
+		chosen := r
+		if newerPresence(l.Presence, r.Presence) {
+			chosen = l
+		}
+		if chosen.Deleted() {
+			chosen.Auth = nil
+		} else if presenceGeneration(l.Presence) == presenceGeneration(r.Presence) || max(presenceGeneration(l.Presence), presenceGeneration(r.Presence)) <= 1 {
+			// Initial installs may restore a legacy sign-in. After a removal,
+			// a new installation generation never imports an older incarnation.
+			presence := chosen.Presence
+			if newer(l.Auth, r.Auth) {
+				chosen = l
+			} else if newer(r.Auth, l.Auth) {
+				chosen = r
+			} else if Digest(l) > Digest(r) {
+				chosen = l
+			} else {
+				chosen = r
+			}
+			chosen.Presence = presence
+		}
+		out.Entries[at] = chosen
+		if !chosen.Deleted() && r.Version == l.Version {
+			out.Entries[at].RequiresProcess = r.RequiresProcess || l.RequiresProcess
+			if len(out.Entries[at].Platforms) == 0 {
+				if len(r.Platforms) > 0 {
+					out.Entries[at].Platforms = r.Platforms
+				} else {
+					out.Entries[at].Platforms = l.Platforms
+				}
+			}
 		}
 	}
 	slices.SortFunc(out.Entries, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })

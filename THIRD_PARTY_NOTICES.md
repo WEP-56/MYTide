@@ -18,6 +18,32 @@ The React design supplied by the project owner is a visual reference. The
 executable renders Go UI and does not bundle the React project. The icon and
 interface design previews in public/ were supplied by the MYTide project owner.
 
+### Persistent artwork cache
+
+The shared artwork disk cache and its regression tests are adapted from
+[DebuNeko233/mygo-music-is-back commit f00fb7d6e241c9eb397d130130e93a105330a2fe](https://github.com/DebuNeko233/mygo-music-is-back/commit/f00fb7d6e241c9eb397d130130e93a105330a2fe),
+authored by set and shared in upstream mygo-music issue #100. These sources
+remain under GNU AGPL version 3. MYTide adapts the settings and lifecycle
+integration to its embedded native interface.
+
+### Desktop lyrics and proxy settings
+
+Desktop lyrics, font-name parsing, GBK LRC decoding and related tests are
+adapted from wang-aaron's contributions in [qq297329239/mygo-music](https://github.com/qq297329239/mygo-music):
+`c4cf01ec4e8dc6bc86dfe30794403a7faeed7d2f`,
+`2f1f2d9af7db934cfd590d33f8496bda096f6b2e` and
+`2b07da082c29e7134217a0ffbc7e39629e9fb7ac` (upstream issue #178).
+MYTide adapts lifecycle, display placement and low-overhead behavior and fixes
+TTC absolute table offsets. The fork's release, signing and updater changes
+are not included.
+
+The shared proxy-client integration is adapted from Heavysnowjakarta's
+[commit 143db35b0be986787b6ea21bf12fa62d9e0d84a0](https://github.com/egoist/mygo-music/commit/143db35b0be986787b6ea21bf12fa62d9e0d84a0)
+(issue #158). Windows sign-in proxy handling also draws on chux0519's inline
+patch in upstream issue #170. MYTide adds OS-aware resolution, atomic policy
+selection, validation, loopback bypass and restart-based settings application.
+These adapted sources remain under GNU AGPL version 3.
+
 ## MyGo
 
 [MyGo](https://github.com/egoist/mygo) is used at v0.9.0 under the MIT license:

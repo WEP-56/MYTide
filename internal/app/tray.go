@@ -126,6 +126,7 @@ func (a *app) trayMenu() *mygo.Menu {
 		{Label: T("Like/Unlike"), Click: run(a.likeCurrent)},
 		mygo.Separator(),
 		{Label: T("Settings…"), Click: run(front(a.openSettings))},
+		{Label: T("Show Desktop Lyrics"), Type: mygo.MenuItemCheckbox, Checked: a.settings.DesktopLyrics, Click: run(func() { a.settings.DesktopLyrics = !a.settings.DesktopLyrics; a.changed(); a.refreshTray() })},
 		{Label: T("Check for Updates…"), Click: run(front(checkForUpdates))},
 		mygo.Separator(),
 		{Label: Tf("Quit %s", name), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},

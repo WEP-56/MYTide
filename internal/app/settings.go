@@ -32,6 +32,27 @@ type settings struct {
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`
+	// DesktopLyrics shows a bar of the song's lyrics over the taskbar: the
+	// listener turns it on. The rest say how that bar looks and where it
+	// sits, their zero values keeping it as it began: floating above the
+	// taskbar, two lines, the theme's accent sung and the rest white.
+	DesktopLyrics         bool    `json:"desktopLyrics"`
+	DesktopLyricsTaskbar  bool    `json:"desktopLyricsTaskbar,omitempty"`  // over the taskbar itself, one line tall as it is
+	DesktopLyricsSingle   bool    `json:"desktopLyricsSingle,omitempty"`   // one line, without the translation under it
+	DesktopLyricsFont     string  `json:"desktopLyricsFont,omitempty"`     // a font family, "" for the theme's
+	DesktopLyricsSize     int     `json:"desktopLyricsSize,omitempty"`     // of the sung line, 0 for 22
+	DesktopLyricsWeight   int     `json:"desktopLyricsWeight,omitempty"`   // 0 for bold, 400 for regular
+	DesktopLyricsAlign    string  `json:"desktopLyricsAlign,omitempty"`    // "left" to start at the left, "" to center
+	DesktopLyricsPlayed   string  `json:"desktopLyricsPlayed,omitempty"`   // hex of what's sung, "" for the accent
+	DesktopLyricsPending  string  `json:"desktopLyricsPending,omitempty"`  // hex of what's yet to be sung, "" for white 55%
+	DesktopLyricsBg       bool    `json:"desktopLyricsBg,omitempty"`       // a background behind the words
+	DesktopLyricsBgColor  string  `json:"desktopLyricsBgColor,omitempty"`  // hex of it, "" for black 60%
+	DesktopLyricsOpacity  float64 `json:"desktopLyricsOpacity,omitempty"`  // of that background, 0 for 0.6
+	DesktopLyricsUnlocked bool    `json:"desktopLyricsUnlocked,omitempty"` // the bar takes the pointer, to move and resize it
+	DesktopLyricsX        int     `json:"desktopLyricsX,omitempty"`        // where the listener left the bar, 0 to place it anew
+	DesktopLyricsY        int     `json:"desktopLyricsY,omitempty"`
+	DesktopLyricsW        int     `json:"desktopLyricsW,omitempty"`
+	DesktopLyricsH        int     `json:"desktopLyricsH,omitempty"`
 	// NotchActivity shows the cover and the music's levels beside the
 	// notch while music plays, which hides the menu bar there.
 	NotchActivity bool `json:"notchActivity"`
@@ -78,14 +99,22 @@ type settings struct {
 	// CacheMB is how many megabytes the songs kept on disk may take; 0
 	// keeps none.
 	CacheMB int `json:"cacheMB"`
+	// ArtworkCacheMB bounds compressed cover data independently of songs.
+	ArtworkCacheMB int `json:"artworkCacheMB"`
+	// DeveloperLogging enables a bounded, in-memory log for this session.
+	DeveloperLogging bool `json:"developerLogging,omitempty"`
+	LowOverhead      bool `json:"lowOverhead,omitempty"`
+	KeepDisplayAwake bool `json:"keepDisplayAwake,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	ProxyMode     string   `json:"proxyMode,omitempty"`
+	ProxyURL      string   `json:"proxyURL,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
+	return settings{Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048, ArtworkCacheMB: 512}
 }
 
 func settingsPath() (string, error) {
@@ -159,4 +188,11 @@ var cacheLimits = []struct {
 	{2048, N("2 GB")},
 	{5120, N("5 GB")},
 	{10240, N("10 GB")},
+}
+
+var imageCacheLimits = []struct {
+	mb    int
+	label string
+}{
+	{0, N("Off")}, {128, N("128 MB")}, {256, N("256 MB")}, {512, N("512 MB")}, {1024, N("1 GB")},
 }

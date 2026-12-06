@@ -65,6 +65,7 @@ func (a *app) keepSession() {
 	sessionAfter(sessionEvery, func() {
 		a.sessionDue = false
 		a.saveSession()
+		a.scheduleWebDAV()
 		if a.pl.Playing() {
 			a.keepSession()
 		}

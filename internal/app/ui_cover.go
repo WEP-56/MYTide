@@ -89,6 +89,16 @@ const swipeRest = 140 * time.Millisecond
 // npCover shows the cover of tr, size across, which the pointer tilts,
 // drags and flings.
 func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32) {
+	if a.lowOverhead() {
+		ui.Box(c.Key("plain-cover")).Size(size, size).Radius(16).Background(white.Alpha(.06)).Label(T("Album Cover")).Children(func() {
+			if bitmap(art) != nil {
+				artImage(c, bitmap(art), 16, 1)
+			} else {
+				ui.Box(c).Fill().Center().Children(func() { ui.Icon(c, iconNote).Size(40, 40).TextColor(white.Alpha(.4)) })
+			}
+		})
+		return
+	}
 	cs, pl := &a.npCoverState, a.pl
 	far := size * 1.5 // where a cover flies off to
 	fling := func(dir int) {

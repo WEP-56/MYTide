@@ -227,16 +227,20 @@ func (a *app) radioCard(c *ui.Context, lib *library) {
 		Shadow(0, 18, 44, -16, a.pal.cardShade)
 	in := artIn(card, backdrop(art))
 	card.Children(func() {
-		if in < 1 {
+		if a.lowOverhead() {
+			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(24).Background(ui.Hex("#282725"))
+		} else {
+			if in < 1 {
+				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(24).
+					LinearGradient(ui.LinearGradient{Angle: 135, Oklab: true, From: ui.Oklch(0.42, 0.14, 20), To: ui.Oklch(0.3, 0.1, 300)})
+			}
+			artImage(c, backdrop(art), 24, in)
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(24).
-				LinearGradient(ui.LinearGradient{Angle: 135, Oklab: true, From: ui.Oklch(0.42, 0.14, 20), To: ui.Oklch(0.3, 0.1, 300)})
+				LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+					{Color: ui.RGBA(0, 0, 0, 0.35), At: 0},
+					{Color: ui.RGBA(0, 0, 0, 0.1), At: 1},
+				}})
 		}
-		artImage(c, backdrop(art), 24, in)
-		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(24).
-			LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-				{Color: ui.RGBA(0, 0, 0, 0.35), At: 0},
-				{Color: ui.RGBA(0, 0, 0, 0.1), At: 1},
-			}})
 		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(36, 40).Gap(40).AlignItems(ui.Center).Children(func() {
 			a.radioCovers(c, tr)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {

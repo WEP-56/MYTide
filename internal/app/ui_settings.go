@@ -34,6 +34,11 @@ func (a *app) openPlugins() {
 
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
+	a.syncDesktopLyrics()
+	a.applyLowOverhead()
+	if a.win != nil {
+		a.syncDisplayAwake(a.win.IsVisible() && !a.win.IsMinimized())
+	}
 	a.settings.save()
 	a.settings.applyAppearance()
 	if a.notch != nil {
@@ -186,6 +191,24 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	}
 
 	add("general", T("General"), iconSettings, func(row settingsRow, block settingsBlock) {
+		if !mobileShell {
+			row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
+				if ui.Switch(c.Key("low-overhead"), &s.LowOverhead).Label(T("Low overhead mode")).Changed() {
+					a.changed()
+				}
+			})
+			row(T("Full screen"), T("Alt + Enter toggles full screen. Escape closes overlays first, then leaves full screen."), func() {
+				on := a.isFullScreen()
+				if ui.Switch(c.Key("fullscreen"), &on).Label(T("Full screen")).Disabled(a.screen == nil).Changed() {
+					a.setFullScreen(on)
+				}
+			})
+			row(T("Keep display awake"), T("Prevent idle screen sleep while the main window is visible, even when paused. Hiding or closing the window releases it."), func() {
+				if ui.Switch(c.Key("keep-display-awake"), &s.KeepDisplayAwake).Label(T("Keep display awake")).Changed() {
+					a.changed()
+				}
+			})
+		}
 		row(T("Language"), "", func() {
 			follow := T("Follow System")
 			names := []string{follow}
@@ -278,6 +301,10 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		})
 	})
 
+	if !mobileShell {
+		add("network", T("Network"), iconSettings, func(row settingsRow, block settingsBlock) { a.proxySettings(c, row) })
+		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) { a.desktopLyricsSettings(c, row, block) })
+	}
 	add("cache", T("Cache"), iconDatabase, func(row settingsRow, block settingsBlock) {
 		row(T("Song Cache"), Tf("Songs from elsewhere are kept here to play again at once, without the network. %s", a.cacheUsage()), func() {
 			labels := make([]string, len(cacheLimits))
@@ -297,6 +324,26 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		row(T("Clear the Cache"), T("Delete all the songs kept here"), func() {
 			if ui.Button(c.Key("clear-cache"), T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
 				a.clearCache()
+			}
+		})
+		row(T("Artwork Cache"), Tf("Covers are kept on disk to load again across restarts. %s", cacheSizeUsage(a.imageCacheUsed)), func() {
+			labels := make([]string, len(imageCacheLimits))
+			at := 0
+			for i, l := range imageCacheLimits {
+				labels[i] = T(l.label)
+				if l.mb == s.ArtworkCacheMB {
+					at = i
+				}
+			}
+			if i, ok := choice(c, "artwork-cache", T("Artwork Cache"), labels, at); ok {
+				s.ArtworkCacheMB = imageCacheLimits[i].mb
+				a.changed()
+				a.applyImageCacheLimit()
+			}
+		})
+		row(T("Clear Artwork Cache"), T("Delete pictures kept on disk; displayed covers stay visible. Songs are not removed."), func() {
+			if ui.Button(c.Key("clear-artwork-cache"), T("Clear")).Disabled(a.imageCacheUsed <= 0).Clicked() {
+				a.clearImageCache()
 			}
 		})
 	})
@@ -330,6 +377,9 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			})
 		})
 	}
+	add("developer", T("Developer"), iconInfo, func(row settingsRow, block settingsBlock) {
+		a.developerSettings(c, row, block)
+	})
 	add("about", T("About MYTide"), iconInfo, func(row settingsRow, block settingsBlock) {
 		block("MYTide "+T("Current Version %s")+" "+T("GitHub Repository"), func() { a.aboutContent(c) })
 	})

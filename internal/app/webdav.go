@@ -20,16 +20,24 @@ import (
 )
 
 type webDAVConfig struct {
-	URL      string `json:"url"`
-	Username string `json:"username"`
-	Enabled  bool   `json:"enabled"`
-	Secret   string `json:"secret"`
-	Device   string `json:"device"`
+	PluginOnly bool      `json:"pluginOnly,omitempty"`
+	LastSync   time.Time `json:"lastSync,omitzero"`
+	URL        string    `json:"url"`
+	Username   string    `json:"username"`
+	Enabled    bool      `json:"enabled"`
+	Secret     string    `json:"secret"`
+	Device     string    `json:"device"`
 }
 type webDAVCredentials struct {
 	Password string `json:"password"`
 }
 type webDAVState struct {
+	unsupported                   map[string]string
+	pendingListening              *davsync.Listening
+	listeningHistory              listeningHistory
+	listeningFile                 string
+	editing, failed               bool
+	entries                       []davsync.Entry
 	config, draft                 webDAVConfig
 	password                      string
 	loaded, loading, busy, saving bool
@@ -92,6 +100,7 @@ func (a *app) initWebDAV() {
 				}
 			}
 		}
+		inventory, _ := a.syncInventory().Snapshot()
 		a.post(func() {
 			d.loading = false
 			d.loaded = true
@@ -101,6 +110,8 @@ func (a *app) initWebDAV() {
 			}
 			d.config = config
 			d.draft = config
+			d.last = config.LastSync
+			d.entries = inventory.Entries
 			if config.Secret == "" {
 				d.draft.Enabled = true
 			}
@@ -111,6 +122,9 @@ func (a *app) initWebDAV() {
 }
 
 func (a *app) pollWebDAV() {
+	if a.quitting {
+		return
+	}
 	time.AfterFunc(5*time.Minute, func() { a.post(func() { a.runWebDAV(false); a.pollWebDAV() }) })
 }
 func (a *app) scheduleWebDAV() {
@@ -152,7 +166,7 @@ func readDAVCredentials(c webDAVConfig) (webDAVCredentials, error) {
 
 func (a *app) saveWebDAV() {
 	d := &a.dav
-	if d.busy || d.saving {
+	if d.busy || d.saving || a.installer.removing > 0 {
 		return
 	}
 	config := d.draft
@@ -174,6 +188,14 @@ func (a *app) saveWebDAV() {
 	}
 	password := d.password
 	old := d.config
+	if !davsync.SameAccountEndpoint(old.URL, config.URL) || old.Username != config.Username {
+		config.LastSync = time.Time{}
+	}
+	if _, err := davsync.NewClient(config.URL, config.Username, "validate-address"); err != nil {
+		d.status = T("Enter a valid WebDAV address")
+		d.failed = true
+		return
+	}
 	if password == "" && (old.Secret == "" || !davsync.SameAccountEndpoint(old.URL, config.URL) || old.Username != config.Username) {
 		d.status = T("Enter the WebDAV password for this connection")
 		return
@@ -212,6 +234,9 @@ func (a *app) saveWebDAV() {
 			}
 			d.config = config
 			d.draft = config
+			d.last = config.LastSync
+			d.editing = false
+			d.pendingListening = nil
 			d.password = ""
 			d.status = T("WebDAV settings saved")
 			a.runWebDAV(true)
@@ -223,8 +248,46 @@ func (a *app) webDAVSettings(c *ui.Context) {
 	a.initWebDAV()
 	d := &a.dav
 	ui.Column(c.Key("webdav-form")).Padding(16).Gap(12).Children(func() {
-		ui.Text(c, T("Sync plugin lists and sign-ins only. Missing plugins install automatically. Music, playlists, settings and caches stay on this device.")).FontSize(12).TextColor(a.pal.muted).LineHeight(1.5)
+		a.webDAVSummary(c)
+		ui.Text(c, T("Sync plugins, sign-ins and optional playback state in the background. Deletions sync across devices. Incompatible plugins are skipped locally; your current playback is never replaced automatically.")).FontSize(12).TextColor(a.pal.muted).LineHeight(1.5)
+		connected := d.config.Secret != ""
+		if connected {
+			ui.Row(c).Gap(10).Wrap().Children(func() {
+				label := T("Sync now")
+				if d.failed {
+					label = T("Retry sync")
+				}
+				if ui.Button(c.Key("dav-run"), label).Disabled(d.busy || d.saving).Clicked() {
+					a.runWebDAV(true)
+				}
+				if d.busy && ui.Button(c.Key("dav-cancel"), T("Cancel sync")).Clicked() {
+					a.cancelWebDAV()
+				}
+				if ui.Button(c.Key("dav-edit"), T("Connection settings")).Disabled(d.busy || d.saving).Clicked() {
+					d.editing = !d.editing
+				}
+			})
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, T("Automatic sync")).FontSize(13).Grow(1)
+				on := d.config.Enabled
+				if ui.Switch(c.Key("dav-auto"), &on).Label(T("Automatic sync")).Disabled(d.busy || d.saving).Changed() {
+					a.setWebDAVAutomatic(on)
+				}
+			})
+		}
+		if connected && !d.editing {
+			a.webDAVPluginList(c)
+			return
+		}
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("Sync playback queue, position and music source")).FontSize(13).Grow(1)
+			on := !d.draft.PluginOnly
+			if ui.Switch(c.Key("dav-listening"), &on).Label(T("Sync playback queue, position and music source")).Disabled(d.busy || d.saving).Changed() {
+				d.draft.PluginOnly = !on
+			}
+		})
 		field := func(key, label string, value *string, secret bool) {
+			// Connection drafts never mutate the active account until saved.
 			ui.Text(c, T(label)).FontSize(12).FontWeight(600)
 			f := ui.TextInput(c.Key(key), value).Label(T(label)).WidthPercent(100).Disabled(!d.loaded || d.busy || d.saving)
 			if mobileShell {
@@ -243,36 +306,30 @@ func (a *app) webDAVSettings(c *ui.Context) {
 		field("dav-url", "WebDAV server address", &d.draft.URL, false)
 		field("dav-user", "WebDAV username", &d.draft.Username, false)
 		field("dav-password", "WebDAV password", &d.password, true)
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Automatic sync")).FontSize(13).Grow(1)
-			ui.Switch(c.Key("dav-enabled"), &d.draft.Enabled).Label(T("Automatic sync")).Disabled(!d.loaded || d.busy || d.saving)
-		})
+		if !connected {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, T("Automatic sync")).FontSize(13).Grow(1)
+				ui.Switch(c.Key("dav-enabled"), &d.draft.Enabled).Label(T("Automatic sync")).Disabled(!d.loaded || d.busy || d.saving)
+			})
+		}
 		ui.Row(c).Gap(10).Wrap().Children(func() {
 			if ui.Button(c.Key("dav-save"), T("Save and sync")).Disabled(!d.loaded || d.busy || d.saving).Clicked() {
 				a.saveWebDAV()
 			}
-			if ui.Button(c.Key("dav-run"), T("Sync now")).Disabled(!d.loaded || d.busy || d.saving || d.config.Secret == "").Clicked() {
+			if !connected && ui.Button(c.Key("dav-run-form"), T("Sync now")).Disabled(!d.loaded || d.busy || d.saving || d.config.Secret == "").Clicked() {
 				a.runWebDAV(true)
 			}
-			if d.busy && ui.Button(c.Key("dav-cancel"), T("Cancel")).Clicked() && d.cancel != nil {
-				d.cancel()
+			if !connected && d.busy && ui.Button(c.Key("dav-cancel"), T("Cancel sync")).Clicked() {
+				a.cancelWebDAV()
 			}
 		})
-		if d.busy {
-			ui.Text(c, T("Synchronizing plugins and sign-ins…")).FontSize(12)
-		}
-		if d.status != "" {
-			ui.Text(c, d.status).FontSize(12).LineHeight(1.5)
-		}
-		if !d.last.IsZero() {
-			ui.Text(c, Tf("Last sync: %s", d.last.Local().Format("2006-01-02 15:04"))).FontSize(12).TextColor(a.pal.muted)
-		}
+		a.webDAVPluginList(c)
 	})
 }
 
 func (a *app) cloudSyncPage(c *ui.Context) {
 	ui.Scroll(c.Key("cloud-sync-page")).Grow(1).MinHeight(0).TrackScroll(&a.pageScroll).Children(func() {
-		ui.Column(c).Padding(20).Gap(18).MaxWidth(720).WidthPercent(100).Children(func() {
+		ui.Column(c).Padding(20, 20, playerBarHeight+32, 20).Gap(18).MaxWidth(720).WidthPercent(100).Children(func() {
 			if !mobileShell {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, iconCloud).Size(24, 24).TextColor(a.pal.accent)
@@ -294,13 +351,17 @@ func (a *app) runWebDAV(manual bool) {
 	if !d.loaded || d.saving || (!manual && !d.config.Enabled) {
 		return
 	}
+	if a.quitting || d.config.Secret == "" {
+		return
+	}
 	if a.installer.busy || len(a.installer.updating) > 0 || a.installer.removing > 0 {
 		d.status = T("Waiting for plugin installation")
 		a.deferWebDAV(manual)
 		return
 	}
 	d.busy = true
-	d.status = ""
+	d.failed = false
+	d.status = T("Reading cloud changes…")
 	config := d.config
 	plugins := slices.Clone(a.plugins)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -318,16 +379,32 @@ func (a *app) runWebDAV(manual bool) {
 			case <-time.After(refused.RetryAfter):
 				issues, err = a.syncWebDAV(ctx, config, plugins)
 			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
+		finished := time.Now()
+		if err == nil {
+			config.LastSync = finished
+			if saveErr := writeDAVConfig(config); saveErr != nil {
+				issues = append(issues, T("Sync finished, but its time could not be saved"))
 			}
 		}
 		a.post(func() {
 			d.busy = false
 			d.cancel = nil
-			if err != nil {
-				d.status = Tf("Settings saved. WebDAV sync failed: %s", err.Error())
+			if errors.Is(err, context.Canceled) {
+				d.status = T("Sync cancelled. Completed changes are kept; you can sync again.")
+			} else if err != nil {
+				d.failed = true
+				d.status = Tf("Sync couldn't finish. Local content is still available. %s", err.Error())
 			} else {
-				d.last = time.Now()
-				d.status = T("Plugins and sign-ins synchronized")
+				d.last = finished
+				d.config.LastSync, d.draft.LastSync = finished, finished
+				d.status = T("Cloud sync complete")
+				if len(issues) > 0 {
+					d.failed = true
+					d.status = T("Cloud changes saved; some items need attention")
+				}
 			}
 			if len(issues) > 0 {
 				d.status += "\n" + strings.Join(issues, "\n")
@@ -372,24 +449,28 @@ func (a *app) onSyncUI(ctx context.Context, fn func() error) error {
 //
 //  1. readRemote:      read and decrypt every snapshot on the server
 //  2. buildLocal:      snapshot what this device has: plugin list and sign-ins
-//  3. merge:           union the two, rejecting incoming fields before
+//  3. merge:           reconcile presence and account events, rejecting fields before
 //     anything is uploaded or changed locally
 //  4. publish:         upload the merged result if it differs from the server
 //  5. installMissing:  silently fetch plugins the server has and this lacks
 //  6. restoreAuth:     apply sign-ins that are newer than what is here
 type syncPlan struct {
-	ctx         context.Context
-	client      *davsync.Client
-	password    string // the WebDAV password, which also derives the file key
-	device      string
-	plugins     []*plugin.Plugin // what this device had when the sync began
-	byID        map[string]*plugin.Plugin
-	local       davsync.Document
-	snapshots   map[string]*davsync.Auth // each local plugin's auth as exported
-	remote      davsync.Document
-	remoteFiles []string
-	merged      davsync.Document
-	issues      []string // shown to the listener; none of these is a failure
+	listeningHistory listeningHistory
+	listeningFile    string
+	listeningBefore  listeningContent
+	inventory        *davsync.Inventory
+	ctx              context.Context
+	client           *davsync.Client
+	password         string // the WebDAV password, which also derives the file key
+	device           string
+	plugins          []*plugin.Plugin // what this device had when the sync began
+	byID             map[string]*plugin.Plugin
+	local            davsync.Document
+	snapshots        map[string]*davsync.Auth // each local plugin's auth as exported
+	remote           davsync.Document
+	remoteFiles      []string
+	merged           davsync.Document
+	issues           []string // shown to the listener; none of these is a failure
 }
 
 func (a *app) syncWebDAV(ctx context.Context, config webDAVConfig, plugins []*plugin.Plugin) ([]string, error) {
@@ -401,22 +482,34 @@ func (a *app) syncWebDAV(ctx context.Context, config webDAVConfig, plugins []*pl
 	if err != nil {
 		return nil, err
 	}
-	plan := &syncPlan{ctx: ctx, client: client, password: credentials.Password, device: config.Device, plugins: plugins}
+	plan := &syncPlan{ctx: ctx, client: client, password: credentials.Password, device: config.Device, plugins: plugins, inventory: a.syncInventory()}
 	if err := plan.readRemote(); err != nil {
 		return plan.issues, err
 	}
+	a.syncProgress(ctx, T("Comparing plugin and sign-in changes…"))
 	if err := plan.buildLocal(); err != nil {
+		return plan.issues, err
+	}
+	if err := a.prepareListening(plan, config); err != nil {
 		return plan.issues, err
 	}
 	if err := plan.merge(); err != nil {
 		return plan.issues, err
 	}
+	if err := a.rememberSyncInventory(ctx, plan); err != nil {
+		return plan.issues, err
+	}
+	a.syncProgress(ctx, T("Saving cloud changes…"))
 	if err := plan.publish(); err != nil {
 		return plan.issues, err
 	}
+	a.syncProgress(ctx, T("Applying plugin removals…"))
+	a.removeSyncedPlugins(plan)
 	a.installMissing(plan)
+	a.syncProgress(ctx, T("Restoring sign-ins…"))
 	a.restoreAuth(plan)
-	return plan.issues, nil
+	a.finishListening(plan)
+	return plan.issues, ctx.Err()
 }
 
 func (p *syncPlan) readRemote() error {
@@ -432,10 +525,25 @@ func (p *syncPlan) buildLocal() error {
 	p.byID = map[string]*plugin.Plugin{}
 	p.snapshots = map[string]*davsync.Auth{}
 	p.local = davsync.Document{Version: 1}
+	if p.inventory != nil {
+		d, err := p.inventory.Snapshot()
+		if err != nil {
+			return err
+		}
+		p.local = d
+	}
 	for _, installed := range p.plugins {
 		id := installed.Info().ID
-		entry := davsync.Entry{ID: id}
+		entry := pluginEntry(installed)
 		p.byID[id] = installed
+		at := slices.IndexFunc(p.local.Entries, func(e davsync.Entry) bool { return e.ID == id })
+		if at >= 0 {
+			known := p.local.Entries[at]
+			if known.Deleted() {
+				continue
+			}
+			entry.Presence = known.Presence
+		}
 		if o := installed.Origin(); o != nil {
 			entry.Repo, entry.Version = o.Repo, o.Version
 		}
@@ -449,7 +557,11 @@ func (p *syncPlan) buildLocal() error {
 			entry.Auth = auth
 		}
 		p.snapshots[id] = entry.Auth
-		p.local.Entries = append(p.local.Entries, entry)
+		if at >= 0 {
+			p.local.Entries[at] = entry
+		} else {
+			p.local.Entries = append(p.local.Entries, entry)
+		}
 	}
 	return nil
 }
@@ -462,7 +574,7 @@ func (p *syncPlan) merge() error {
 	// Reject incoming fields before uploading anything or changing local state.
 	for _, e := range merged.Entries {
 		installed := p.byID[e.ID]
-		if installed == nil || e.Auth == nil || davsync.Digest(e.Auth) == davsync.Digest(p.snapshots[e.ID]) {
+		if e.Deleted() || installed == nil || e.Auth == nil || davsync.Digest(e.Auth) == davsync.Digest(p.snapshots[e.ID]) {
 			continue
 		}
 		if err := installed.ValidateAuth(e.Auth); err != nil {
@@ -492,6 +604,27 @@ func (p *syncPlan) publish() error {
 // rather than overwritten here.
 func (a *app) installMissing(plan *syncPlan) {
 	for _, e := range plan.merged.Entries {
+		if e.Deleted() {
+			continue
+		}
+		platform := plugin.HostPlatform()
+		if mobileShell {
+			platform = "android"
+		}
+		manifest := plugin.Manifest{Platforms: e.Platforms}
+		if e.RequiresProcess {
+			manifest.Permissions.Process = plugin.Programs{"*"}
+		}
+		if err := plugin.CheckCompatibility(manifest, platform); err != nil {
+			_ = a.onSyncUI(plan.ctx, func() error {
+				if a.dav.unsupported == nil {
+					a.dav.unsupported = map[string]string{}
+				}
+				a.dav.unsupported[e.ID] = installError(err)
+				return nil
+			})
+			continue
+		}
 		if plan.byID[e.ID] != nil {
 			continue
 		}
@@ -501,7 +634,17 @@ func (a *app) installMissing(plan *syncPlan) {
 		}
 		installed, err := a.installRecorded(plan.ctx, e)
 		if err != nil {
-			plan.issues = append(plan.issues, Tf("%s: plugin installation failed; will retry", e.ID))
+			if blocked, ok := errors.AsType[*plugin.UnsupportedPlatform](err); ok {
+				_ = a.onSyncUI(plan.ctx, func() error {
+					if a.dav.unsupported == nil {
+						a.dav.unsupported = map[string]string{}
+					}
+					a.dav.unsupported[e.ID] = T(blocked.Reason)
+					return nil
+				})
+				continue
+			}
+			plan.issues = append(plan.issues, Tf("%s: installation needs attention: %s", e.ID, installError(err)))
 			continue
 		}
 		plan.byID[e.ID] = installed
@@ -522,6 +665,13 @@ func (a *app) installRecorded(ctx context.Context, e davsync.Entry) (*plugin.Plu
 		return nil, err
 	}
 	defer pending.Discard()
+	platform := plugin.HostPlatform()
+	if mobileShell {
+		platform = "android"
+	}
+	if err := plugin.CheckCompatibility(pending.Manifest, platform); err != nil {
+		return nil, err
+	}
 	if pending.Manifest.ID != e.ID || !strings.EqualFold(pending.Repo, e.Repo) || pending.Version != e.Version {
 		return nil, errors.New("downloaded plugin identity does not match")
 	}
@@ -533,7 +683,7 @@ func (a *app) installRecorded(ctx context.Context, e davsync.Entry) (*plugin.Plu
 		if err := pending.Install(pluginsDir()); err != nil {
 			return err
 		}
-		if err := a.pluginInstalled(e.ID); err != nil {
+		if err := a.registerPlugin(e.ID, false); err != nil {
 			return err
 		}
 		for _, candidate := range a.plugins {
@@ -553,6 +703,9 @@ func (a *app) installRecorded(ctx context.Context, e davsync.Entry) (*plugin.Plu
 // still honoured, as it removes rather than adds.
 func (a *app) restoreAuth(plan *syncPlan) {
 	for _, e := range plan.merged.Entries {
+		if e.Deleted() {
+			continue
+		}
 		if err := plan.ctx.Err(); err != nil {
 			return
 		}

@@ -74,7 +74,7 @@ var ErrNoRepo = errors.New("no such public repository on GitHub")
 // githubAPI is GitHub's API; tests replace it, and installClient.
 var (
 	githubAPI     = "https://api.github.com"
-	installClient = &http.Client{Timeout: 10 * time.Minute}
+	installClient = music.Client(10 * time.Minute)
 )
 
 var (
@@ -245,12 +245,14 @@ func Latest(repo string) (*Release, error) {
 			names[i] = a.Name
 		}
 		url := rel.Zip
-		if at := pickAsset(names, runtime.GOOS, runtime.GOARCH); at >= 0 {
+		if at := pickAsset(names, hostPlatform, runtime.GOARCH); at >= 0 {
 			url = rel.Assets[at].URL
 			// A private repository's assets download from the API alone.
 			if withToken() && rel.Assets[at].API != "" {
 				url = rel.Assets[at].API
 			}
+		} else if onlyOtherPlatformAssets(names, hostPlatform, runtime.GOARCH) {
+			return nil, &UnsupportedPlatform{hostPlatform, "release only contains packages for other platforms"}
 		}
 		return &Release{Repo: repo, Version: rel.Tag, url: url}, nil
 	}
@@ -272,7 +274,7 @@ func Latest(repo string) (*Release, error) {
 // named for none. A release of zips for other platforms alone has none to offer,
 // and -1 leaves its source.
 func pickAsset(names []string, goos, goarch string) int {
-	platforms := []string{"darwin", "linux", "windows"}
+	platforms := []string{"darwin", "linux", "windows", "android", "macos", "win32", "win64"}
 	general := -1
 	for i, name := range names {
 		n := strings.ToLower(name)
@@ -297,6 +299,11 @@ func pickAsset(names []string, goos, goarch string) int {
 // folder, without installing it, and checks it's a plugin that compiles. Nothing
 // of it runs. Discard or Install it next.
 func Fetch(repo, dir string) (*Pending, error) {
+	if hostPlatform == "android" {
+		if _, err := RepositoryCompatibility(context.Background(), repo, "", hostPlatform); err != nil {
+			return nil, err
+		}
+	}
 	rel, err := Latest(repo)
 	if err != nil {
 		return nil, err
@@ -642,6 +649,9 @@ func (p *Pending) Discard() { os.RemoveAll(p.tmp) }
 // machine is from nowhere, as one dropped in is, and replaces only such.
 func (p *Pending) Install(dir string) error {
 	defer os.RemoveAll(p.tmp)
+	if err := CheckCompatibility(p.Manifest, hostPlatform); err != nil {
+		return err
+	}
 	target := filepath.Join(dir, p.Manifest.ID)
 	if _, err := os.Stat(target); err == nil {
 		var was Origin

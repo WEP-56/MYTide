@@ -15,6 +15,9 @@ type immersiveIdle struct {
 }
 
 func (a *app) observeImmersiveInput(c *ui.Context, root ui.Element) bool {
+	if a.lowOverhead() {
+		return true
+	}
 	s := &a.npIdle
 	now := c.Now()
 	x, y, inside := root.PointerPosition()
@@ -55,11 +58,12 @@ func (a *app) immersiveToolbar(c *ui.Context, shown bool) {
 			a.nowPlaying = false
 		}
 		a.paneTabs(c)
-		if a.npPane == paneStage {
+		if a.effectivePane() == paneStage {
 			a.stageStyleButton(c)
 		}
 		if iconButton(c.Key("queue"), iconQueue, 20, white.Alpha(0.7), T("Playback Queue")).Tooltip(T("Playback Queue")).Clicked() {
 			a.queueOpen = !a.queueOpen
 		}
+		a.fullScreenButton(c, white.Alpha(0.7))
 	})
 }

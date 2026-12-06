@@ -337,6 +337,7 @@ func shape(cx, w, h, flare, foot float32) *ui.Path {
 
 func (n *notch) view(c *ui.Context) {
 	a := n.a
+	a.lowOverheadFrame(c)
 	pl := a.pl
 	tr := pl.Current()
 	c.Root().Background(ui.Transparent)
@@ -411,6 +412,10 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 // levels draws the music's levels in the cover's color.
 func (n *notch) levels(c *ui.Context, tr *music.Track, w, h float32, count int) {
 	a := n.a
+	if a.lowOverhead() {
+		ui.Icon(c, iconNote).Size(w, h).TextColor(white.Alpha(.7))
+		return
+	}
 	color := ui.RGB(255, 255, 255)
 	if art := a.art.get(sized(tr.Album.ImageURL, 96), false); art != nil && !art.failed {
 		color = art.tint.Mix(white, 0.35)

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"mygo-music/internal/music"
 	"net"
 	"net/http"
 	"net/url"
@@ -112,7 +113,9 @@ func NewClient(address, user, password string) (*Client, error) {
 		u.Path += "/"
 		u.RawPath = raw
 	}
-	return &Client{u, user, password, &http.Client{Timeout: 30 * time.Second, CheckRedirect: downloadRedirect}}, nil
+	client := music.Client(30 * time.Second)
+	client.CheckRedirect = downloadRedirect
+	return &Client{u, user, password, client}, nil
 }
 
 // SameAccountEndpoint controls whether a saved password may be reused after editing the form.

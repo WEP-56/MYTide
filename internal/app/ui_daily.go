@@ -27,7 +27,7 @@ func (a *app) featureCard(c *ui.Context, sec *music.Section, pageID string, at i
 	}
 	w, _ := c.Size()
 	inner := w - sidebarWidth - 2*pagePad
-	still := c.Preferences().ReduceMotion
+	still := c.Preferences().ReduceMotion || a.lowOverhead()
 	art := a.art.get(sized(songs[0].Album.ImageURL, 600), true)
 	card := ui.ButtonBase(c.Key("daily")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label(sec.Title).TextColor(white)
 	hovered := card.Hovered()
@@ -71,6 +71,9 @@ func (a *app) featureCard(c *ui.Context, sec *music.Section, pageID string, at i
 
 	card.Children(func() {
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+			if a.lowOverhead() {
+				return
+			}
 			spin := &a.dailySpin
 			if spin.step(p.Now(), turn) {
 				p.AnimationFrameRate(dailyRate)
@@ -103,7 +106,7 @@ func (a *app) featureCard(c *ui.Context, sec *music.Section, pageID string, at i
 			if showPicks {
 				a.dailyPicks(c, songs, ours)
 			}
-			if showStack {
+			if showStack && !a.lowOverhead() {
 				a.dailyStack(c, songs, hovered && !still, out)
 			}
 		})
@@ -131,6 +134,10 @@ func (a *app) dayCover(c *ui.Context, songs []music.Track, now time.Time) {
 	deep, rich = box.AnimateColor("deep", deep, fade), box.AnimateColor("rich", rich, fade)
 	blurred := backdrop(art)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if a.lowOverhead() {
+			p.Fill(r, a.pal.card2, 14)
+			return
+		}
 		p.Clip(r, 14, func() {
 			p.FillGradient(r, ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
 				{Color: deep, At: 0}, {Color: rich, At: 1},
@@ -339,7 +346,7 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []music.Track, ours, playing 
 	}
 	b.Label(label)
 	b.Children(func() {
-		if playing && !b.Hovered() {
+		if playing && !b.Hovered() && !a.lowOverhead() {
 			accent := a.pal.accent
 			ui.Box(c).Size(14, 13).Draw(func(p *ui.Painter, r ui.Rect) {
 				lv, live := a.pl.Levels()

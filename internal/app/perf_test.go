@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/url"
 	"testing"
 	"time"
 
@@ -139,5 +140,23 @@ func TestRetroPlayerPausedFrameBudget(t *testing.T) {
 		if tt.FramePending() {
 			t.Errorf("%s paused: asks for frames", style.id)
 		}
+	}
+}
+
+// A rendered row checks live plugin credentials but reuses its parsed request;
+// repeated RAM hits should not parse URLs, hash keys or allocate per frame.
+func BenchmarkArtworkMemoryHit(b *testing.B) {
+	previousHeaders, previousCache := music.ImageHeaders, music.Images
+	music.ImageHeaders = func(*url.URL) map[string]string { return nil }
+	music.Images = music.NewImageCache(b.TempDir(), 512<<20)
+	b.Cleanup(func() { music.ImageHeaders, music.Images = previousHeaders, previousCache })
+	c := newArtCache(func(func()) {})
+	key := sized("https://example.com/artwork/cover.jpg?param={size}y{size}", 96)
+	c.add(key, &artwork{checkAt: time.Now().Add(time.Hour), size: 128})
+	c.get(key, false)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		c.get(key, false)
 	}
 }

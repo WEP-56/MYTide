@@ -27,12 +27,16 @@ import (
 // artwork is a cover, decoded and ready to draw, with what the player
 // derives from it: its color, and a blurred copy to fill a backdrop.
 type artwork struct {
-	bmp      *ui.Bitmap
-	backdrop *ui.Bitmap
-	tint     ui.Color // the cover's most vivid color
-	failed   bool
-	used     time.Time // when it was last asked for
-	size     int       // the bytes it keeps: its data, and the backdrop's pixels
+	bmp                   *ui.Bitmap
+	backdrop              *ui.Bitmap
+	tint                  ui.Color // the cover's most vivid color
+	failed                bool
+	used                  time.Time // when it was last asked for
+	size                  int       // the bytes it keeps: its data, and the backdrop's pixels
+	checkAt               time.Time // when the rendered cover should validate its source again
+	digest                string
+	allowStale, noStore   bool
+	weakBMP, weakBackdrop weak.Pointer[ui.Bitmap]
 }
 
 // artCache loads covers on goroutines and keeps them, up to artLimit
@@ -40,7 +44,8 @@ type artwork struct {
 // their data, which takes a fraction of the pixels. Its methods run on
 // the main thread; post runs a function there.
 type artCache struct {
-	art map[string]*artwork
+	plain bool // suppress decorative backdrop work in low overhead mode
+	art   map[string]*artwork
 	// gone are the covers dropped, for as long as something else holds
 	// them: Now Playing keeps the cover it shows, which comes back as it
 	// was rather than loading again.
@@ -53,12 +58,17 @@ type artCache struct {
 	// keeps no data or pixels past that.
 	loads   map[string]*artLoad
 	sources map[string]*artSource
-	sem     chan struct{}
-	pixels  *pixelBudget // of the covers decoding at once
-	post    func(func())
-	now     func() time.Time
-	size    int // the bytes the covers in art keep
-	limit   int
+	// A bounded request ring avoids parsing URLs and hashing identities on
+	// every painted row. Live credentials are still compared on every hit.
+	requests    map[string]music.ImageRequest
+	requestKeys [256]string
+	requestNext int
+	sem         chan struct{}
+	pixels      *pixelBudget // of the covers decoding at once
+	post        func(func())
+	now         func() time.Time
+	size        int // the bytes the covers in art keep
+	limit       int
 	// decoded counts the pixels of the covers decoded since the heap
 	// last went back to the system, which tidy has it do once they stop.
 	decoded int
@@ -72,13 +82,28 @@ type artCache struct {
 const artLimit = 64 << 20
 
 func newArtCache(post func(func())) *artCache {
-	return &artCache{art: map[string]*artwork{}, gone: map[string]weak.Pointer[artwork]{}, busy: map[string]bool{}, loads: map[string]*artLoad{}, sources: map[string]*artSource{}, sem: make(chan struct{}, 8), pixels: newPixelBudget(decodePixels), post: post, now: time.Now, limit: artLimit}
+	return &artCache{art: map[string]*artwork{}, gone: map[string]weak.Pointer[artwork]{}, busy: map[string]bool{}, loads: map[string]*artLoad{}, sources: map[string]*artSource{}, requests: map[string]music.ImageRequest{}, sem: make(chan struct{}, 8), pixels: newPixelBudget(decodePixels), post: post, now: time.Now, limit: artLimit}
 }
 
 // add keeps a cover, and drops those asked for least recently once the
 // covers take more than the limit, down to three quarters of it, so that
 // it sorts them seldom. Those showing were asked for last, and stay.
 func (c *artCache) add(key string, a *artwork) {
+	if previous := c.art[key]; previous != nil {
+		c.size -= previous.size
+	}
+	delete(c.art, key)
+	if a.noStore {
+		// Only active views retain the actual bitmap of a no-store response.
+		// Weak bitmap references (rather than a weak artwork wrapper) also work
+		// for list rows, whose scene holds a bitmap but not the artwork itself.
+		metadata := *a
+		metadata.weakBMP = weak.Make(a.bmp)
+		metadata.weakBackdrop = weak.Make(a.backdrop)
+		metadata.bmp, metadata.backdrop = nil, nil
+		metadata.size = 128
+		a = &metadata
+	}
 	c.art[key] = a
 	c.size += a.size
 	if c.size <= c.limit {
@@ -105,61 +130,132 @@ func (c *artCache) add(key string, a *artwork) {
 	}
 }
 
+func (c *artCache) request(key string) music.ImageRequest {
+	if request, ok := c.requests[key]; ok && request.HeadersCurrent() {
+		return request
+	}
+	raw, px := splitSized(key)
+	request := music.RequestImage(raw, px)
+	if _, exists := c.requests[key]; !exists {
+		delete(c.requests, c.requestKeys[c.requestNext])
+		c.requestKeys[c.requestNext] = key
+		c.requestNext = (c.requestNext + 1) % len(c.requestKeys)
+	}
+	c.requests[key] = request
+	return request
+}
+
 // get returns the cover at url, or nil while it loads.
 func (c *artCache) get(url string, backdrop bool) *artwork {
+	backdrop = backdrop && !c.plain
 	if url == "" {
 		return nil
 	}
-	key := url
+	request := c.request(url)
+	key := request.MemoryKey(url)
 	if backdrop {
 		key += "#backdrop"
 	}
 	now := c.now()
-	if a, ok := c.art[key]; ok {
-		a.used = now
-		return a
+	previous := c.art[key]
+	if previous != nil && previous.noStore && previous.bmp == nil {
+		bmp := previous.weakBMP.Value()
+		back := previous.weakBackdrop.Value()
+		if bmp == nil || backdrop && back == nil {
+			c.size -= previous.size
+			delete(c.art, key)
+			previous = nil
+		} else {
+			copy := *previous
+			copy.bmp, copy.backdrop = bmp, back
+			previous = &copy
+		}
 	}
-	if a := c.gone[key].Value(); a != nil {
-		delete(c.gone, key)
-		a.used = now
-		c.add(key, a)
-		return a
+	if previous == nil {
+		if previous = c.gone[key].Value(); previous != nil {
+			delete(c.gone, key)
+			c.add(key, previous)
+		}
 	}
-	if c.busy[key] {
-		return nil
+	if previous != nil {
+		previous.used = now
+		if previous.checkAt.IsZero() || now.Before(previous.checkAt) {
+			return previous
+		}
 	}
-	c.busy[key] = true
-	l := c.hold(url)
+	shown := previous
+	if shown != nil && !shown.allowStale {
+		shown = nil
+	}
+	if len(c.busy) != 0 && c.busy[request.FlightKey(key)] {
+		return shown
+	}
+	busyKey := request.FlightKey(key)
+	c.busy[busyKey] = true
+	loadKey := request.FlightKey(request.MemoryKey(url))
+	l := c.hold(loadKey, request, previous != nil)
+	// Capture only immutable content identifiers for the worker; timestamps
+	// and cache maps stay on the UI thread.
+	digest := ""
+	if previous != nil {
+		digest = previous.digest
+	}
 	go func() {
-		c.load(url, l)
+		c.sem <- struct{}{}
+		defer func() { <-c.sem }()
+		c.fetch(l)
+		unchanged := l.src.err == nil && digest != "" && l.src.result.Fingerprint() == digest
 		var blurred *image.RGBA
-		if l.err == nil && backdrop {
-			blurred = blurImage(l.img)
+		var loadErr error
+		if !unchanged {
+			c.load(url, l)
+			loadErr = l.err
+			if loadErr == nil && backdrop {
+				blurred = blurImage(l.img)
+			}
 		}
 		c.post(func() {
-			delete(c.busy, key)
-			c.letGo(url, l)
-			c.decoded += l.pixels
-			l.pixels = 0
+			delete(c.busy, busyKey)
+			c.letGo(loadKey, l)
+			if !unchanged {
+				c.decoded += l.pixels
+				l.pixels = 0
+			}
 			c.tidyUp()
-			if l.err != nil {
-				c.add(key, &artwork{failed: true, used: c.now()})
+			if !request.Current() {
 				return
 			}
-			// A backdrop shares the bitmap of the cover it is of, which
-			// each counts: the cache keeps either without the other.
-			a := &artwork{bmp: l.bmp, tint: l.tint, used: c.now(), size: l.size}
+			result := l.src.result
+			checkAt := result.CheckAt
+			// A view is not an HTTP request per frame. Zero-freshness resources
+			// revalidate on the next polling interval, without a redraw/fetch loop.
+			if !c.now().Before(checkAt) && !result.Stale {
+				checkAt = c.now().Add(time.Minute)
+			}
+			if loadErr != nil || l.src.err != nil {
+				if previous != nil && previous.allowStale && music.ImageErrorAllowsStale(l.src.err) {
+					previous.checkAt = c.now().Add(time.Minute)
+					return
+				}
+				c.add(key, &artwork{failed: true, used: c.now(), checkAt: c.now().Add(time.Minute)})
+				return
+			}
+			if unchanged {
+				previous.checkAt, previous.allowStale, previous.noStore = checkAt, result.AllowStale, result.NoStore
+				c.add(key, previous)
+				return
+			}
+			a := &artwork{bmp: l.bmp, tint: l.tint, used: c.now(), size: l.size,
+				checkAt: checkAt, digest: result.Fingerprint(), allowStale: result.AllowStale, noStore: result.NoStore}
 			if blurred != nil {
 				a.backdrop = ui.NewBitmap(blurred)
 				a.size += len(blurred.Pix)
 			}
 			c.add(key, a)
-			// Shown by the frame post draws, the cover drops its pixels,
-			// which its data decodes again if they are needed.
 			time.AfterFunc(artRelease, func() { mygo.RunOnMain(l.bmp.ReleasePixels) })
 		})
 	}()
-	return nil
+	return shown
 }
 
 // artLoad is a cover loading at a size, for the cover and its backdrop.
@@ -179,22 +275,24 @@ type artLoad struct {
 // artSource is the data of a cover being fetched, for its sizes loading:
 // those its image server makes at the size asked fetch one each.
 type artSource struct {
-	url  string
-	once sync.Once
-	data []byte
-	err  error
-	n    int // the loads of it, counted on the main thread
+	url     string // request identity used in sources, not persisted
+	request music.ImageRequest
+	force   bool
+	once    sync.Once
+	result  music.ImageResult
+	err     error
+	n       int // the loads of it, counted on the main thread
 }
 
 // hold returns the load of the cover a key of sized names, the one
 // loading already if there is one, until letGo.
-func (c *artCache) hold(key string) *artLoad {
+func (c *artCache) hold(key string, request music.ImageRequest, force bool) *artLoad {
 	l := c.loads[key]
 	if l == nil {
-		url := fetchURL(key)
+		url := request.SourceKey()
 		s := c.sources[url]
 		if s == nil {
-			s = &artSource{url: url}
+			s = &artSource{url: url, request: request, force: force}
 			c.sources[url] = s
 		}
 		s.n++
@@ -222,26 +320,44 @@ func (c *artCache) letGo(key string, l *artLoad) {
 
 // load fetches and decodes the cover a key of sized names, on a goroutine,
 // unless another has: those after the first wait for it.
+func (c *artCache) fetch(l *artLoad) {
+	s := l.src
+	s.once.Do(func() {
+		if s.force {
+			s.result, s.err = s.request.Refresh()
+		} else {
+			s.result, s.err = s.request.Load()
+		}
+	})
+}
+
 func (c *artCache) load(key string, l *artLoad) {
 	l.once.Do(func() {
 		_, px := splitSized(key)
+		c.fetch(l)
 		s := l.src
-		// A cover holds its place from its fetch to its decode, so that
-		// covers fetch no faster than they decode: those fetched waiting
-		// kept their data, megabytes each as sources give them.
-		c.sem <- struct{}{}
-		defer func() { <-c.sem }()
-		s.once.Do(func() { s.data, s.err = music.Fetch(s.url) })
 		if l.err = s.err; l.err != nil {
 			return
 		}
-		l.pixels = coverPixels(s.data)
-		took := c.pixels.take(l.pixels)
-		l.bmp, l.img, l.size, l.err = artOf(s.data, px)
-		c.pixels.give(took)
-		if l.err == nil {
-			l.tint = dominantColor(l.img)
+		data := s.result.Data
+		variant := false
+		if small, ok := s.request.Variant(s.result, px); ok {
+			data, variant = small, true
 		}
+		l.pixels = coverPixels(data)
+		took := c.pixels.take(l.pixels)
+		var encoded []byte
+		l.bmp, l.img, encoded, l.err = artData(data, px)
+		c.pixels.give(took)
+		if l.err != nil {
+			s.request.Forget(s.result)
+			return
+		}
+		l.size = len(encoded)
+		if !variant {
+			s.request.KeepVariant(s.result, px, encoded)
+		}
+		l.tint = dominantColor(l.img)
 	})
 }
 
@@ -341,25 +457,32 @@ const artRelease = 2 * time.Second
 // is kept smaller: a file's embedded cover can be thousands of pixels across.
 // Its bitmap is made only of the smaller copy, never of the cover as it came.
 func artOf(b []byte, px int) (*ui.Bitmap, image.Image, int, error) {
+	bmp, img, data, err := artData(b, px)
+	return bmp, img, len(data), err
+}
+
+// artData exposes the already encoded thumbnail to the disk cache, avoiding
+// a full-size decode and resize on the next application launch.
+func artData(b []byte, px int) (*ui.Bitmap, image.Image, []byte, error) {
 	b = stillCover(b)
 	img, err := decodeImage(b)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, nil, err
 	}
 	if size := img.Bounds().Size(); px > 0 && max(size.X, size.Y) > px*3/2 {
 		if small, data, err := shrinkArt(img, px); err == nil {
 			bmp, err := ui.DecodeBitmap(data)
 			if err != nil {
-				return nil, nil, 0, err
+				return nil, nil, nil, err
 			}
-			return bmp, small, len(data), nil
+			return bmp, small, data, nil
 		}
 	}
 	bmp, err := ui.DecodeBitmap(b)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, nil, err
 	}
-	return bmp, img, len(b), nil
+	return bmp, img, b, nil
 }
 
 // fetchURL is the URL to fetch the cover a key of sized names from: one

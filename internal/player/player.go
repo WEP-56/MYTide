@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -27,7 +28,8 @@ const (
 // methods run on the main thread; loading happens on goroutines, whose results
 // post brings back there.
 type Player struct {
-	post func(func())
+	visualizationDisabled atomic.Bool
+	post                  func(func())
 	// Quiet is post without a redraw, for what mostly changes nothing, if set.
 	Quiet func(func())
 	// Source finds the source of an ID, or nil if it's gone.
@@ -749,9 +751,15 @@ func (p *Player) Duration() time.Duration {
 	return p.out.Duration() // a source that didn't say
 }
 
+// SetVisualizationEnabled gates optional analysis without reopening the audio.
+func (p *Player) SetVisualizationEnabled(on bool) { p.visualizationDisabled.Store(!on) }
+
+// VisualizationEnabled also controls decode-side FFT and waveform collection.
+func (p *Player) VisualizationEnabled() bool { return !p.visualizationDisabled.Load() }
+
 // Levels returns the spectrum of what plays now.
 func (p *Player) Levels() ([Bands]float32, bool) {
-	if p.stream == nil || p.out == nil || !p.playing {
+	if !p.VisualizationEnabled() || p.stream == nil || p.out == nil || !p.playing {
 		return [Bands]float32{}, false
 	}
 	_, spec := p.stream.source()
@@ -761,7 +769,7 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 
 // CurrentWaveform returns signed samples at the current audible position.
 func (p *Player) CurrentWaveform() (Waveform, bool) {
-	if p.stream == nil || p.out == nil || !p.playing {
+	if !p.VisualizationEnabled() || p.stream == nil || p.out == nil || !p.playing {
 		return Waveform{}, false
 	}
 	_, spec := p.stream.source()
@@ -915,15 +923,26 @@ func (p *Player) loadCover(gen int, t *music.Track) {
 	if url == "" {
 		return
 	}
+	request := music.RequestImage(url, 600)
 	go func() {
-		// The system shows it small, as Now Playing does.
-		cover, err := music.Fetch(music.SizedImage(url, 600))
-		if err == nil {
+		result, err := request.Load()
+		publish := func(cover []byte) {
 			p.post(func() {
-				if gen == p.gen {
+				if gen == p.gen && request.Current() {
 					p.announce(t, cover)
 				}
 			})
+		}
+		if err != nil {
+			return
+		}
+		publish(result.Data)
+		if result.Stale {
+			if fresh, err := request.Refresh(); err == nil && fresh.Fingerprint() != result.Fingerprint() {
+				publish(fresh.Data)
+			} else if err != nil && !music.ImageErrorAllowsStale(err) {
+				publish(nil)
+			}
 		}
 	}()
 }
@@ -1041,6 +1060,11 @@ func (p *Player) open(src music.Source, t music.Track, quality string, pre *ahea
 	if err != nil {
 		dl.Close()
 		return nil, nil, err
+	}
+	if _, spec := s.source(); spec != nil {
+		// Immutable pointer, installed before the output starts reading. The
+		// atomic flag also reaches streams already decoding when toggled.
+		spec.disabled = &p.visualizationDisabled
 	}
 	return info, s, nil
 }

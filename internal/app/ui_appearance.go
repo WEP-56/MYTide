@@ -20,6 +20,10 @@ func (a *app) appearancePage(c *ui.Context) {
 			a.heading(c, T("Appearance"), "MYTide")
 		}
 		a.appearanceTheme(c)
+		if a.lowOverhead() {
+			ui.Text(c, T("Low overhead mode is on. These appearance choices will return when it is turned off in Settings.")).FontSize(13).TextColor(a.pal.muted).Padding(12)
+			return
+		}
 		a.appearanceStage(c)
 		a.appearanceBackdrops(c)
 		a.appearancePlayerStyles(c)

@@ -73,7 +73,7 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 		knob = 1
 	}
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
-	wave := reactive && a.settings.ProgressWave && !c.Preferences().ReduceMotion
+	wave := reactive && a.settings.ProgressWave && !a.lowOverhead() && !c.Preferences().ReduceMotion
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		at := st.v
 		if !st.active {
@@ -132,6 +132,8 @@ func (a *app) scrubberTrack(c *ui.Context, st *scrubState, track, fill ui.Color,
 		switch {
 		case sampling:
 			p.After(max(time.Millisecond, st.nextSample.Sub(now)))
+		case a.lowOverhead() && pl.Playing() && !st.active && dur > 0:
+			p.After(250 * time.Millisecond)
 		case pl.Playing() && !st.active && dur > 0:
 			// Again when the fill has moved a pixel of the screen, which
 			// takes a good part of a second, rather than every frame.

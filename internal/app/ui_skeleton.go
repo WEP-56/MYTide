@@ -39,7 +39,7 @@ func npShimmer(c *ui.Context) shimmer {
 
 func (s shimmer) in(c *ui.Context) shimmer {
 	s.span, _ = c.Size()
-	s.still = c.Preferences().ReduceMotion
+	s.still = c.Preferences().ReduceMotion || c.Instant()
 	return s
 }
 

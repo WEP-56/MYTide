@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"mygo-music/internal/music"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -211,7 +212,7 @@ func get(ctx context.Context, url string, out *os.File, h hash.Hash, have, size 
 	if have > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(have, 10)+"-")
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := music.Client(0).Do(req)
 	if err != nil {
 		return err
 	}

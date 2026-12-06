@@ -106,7 +106,7 @@ func syncTestServer(t *testing.T) (webDAVConfig, *map[string][]byte, *int) {
 		return json.Marshal(webDAVCredentials{Password: "test"})
 	}
 	t.Cleanup(func() { davSecretGet = get })
-	return webDAVConfig{URL: s.URL + "/sync", Username: "test", Secret: "test-only", Device: davsync.NewEvent()}, &files, &writes
+	return webDAVConfig{URL: s.URL + "/sync", Username: "test", Secret: "test-only", Device: davsync.NewEvent(), PluginOnly: true}, &files, &writes
 }
 
 func runSyncTest(t *testing.T, a *app, c webDAVConfig) ([]string, error) {
@@ -482,18 +482,16 @@ func TestWebDAVFormClipboard(t *testing.T) {
 	if a.dav.config.URL != a.dav.draft.URL || len(*files) != 1 || a.dav.last.IsZero() {
 		t.Fatalf("pasted fields did not sync: %s", a.dav.status)
 	}
-	// A nonempty address is persisted even when the transport cannot use it.
+	// Invalid edits must not replace a working connection.
 	a.dav.draft.URL = "%"
 	a.dav.password = "dummy-credential"
 	a.saveWebDAV()
-	if !a.dav.saving {
-		t.Fatal("address was rejected by the form")
+	if a.dav.saving {
+		t.Fatal("invalid address was accepted")
 	}
-	runPost(t, ch)
-	runPost(t, ch)
 	var stored webDAVConfig
 	data, err := os.ReadFile(tempPath)
-	if err != nil || json.Unmarshal(data, &stored) != nil || stored.URL != "%" || a.dav.busy || !strings.Contains(a.dav.status, "WebDAV") || !strings.Contains(a.dav.status, "invalid WebDAV server address") {
+	if err != nil || json.Unmarshal(data, &stored) != nil || stored.URL == "%" || a.dav.busy || !strings.Contains(a.dav.status, "WebDAV") {
 		t.Fatalf("expected persisted settings followed by sync error, got %q", a.dav.status)
 	}
 

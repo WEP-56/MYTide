@@ -208,6 +208,7 @@ func (a *app) activate(lib *library) {
 	a.library = lib
 	a.settings.Source = lib.id
 	a.settings.save()
+	a.scheduleWebDAV()
 	a.dismissSuggestions()
 
 	a.startLibrary(lib)

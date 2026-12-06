@@ -1,11 +1,15 @@
 package plugin
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Topic is the topic on GitHub that the README asks plugins to have, which is
@@ -15,13 +19,14 @@ const Topic = "mygo-music-plugin"
 
 // Listing is a plugin someone published: a public repository with the topic.
 type Listing struct {
-	Repo        string // owner/repo, to install it from
-	Name        string // the repository's name, without the app's in front
-	Owner       string
-	Avatar      string // the owner's picture
-	Description string
-	URL         string // its page on GitHub
-	Stars       int
+	Incompatible string
+	Repo         string // owner/repo, to install it from
+	Name         string // the repository's name, without the app's in front
+	Owner        string
+	Avatar       string // the owner's picture
+	Description  string
+	URL          string // its page on GitHub
+	Stars        int
 }
 
 // CommunityPerPage is how many plugins a page of Community has.
@@ -77,6 +82,26 @@ func Community(query string, page int) (*CommunityPage, error) {
 		})
 	}
 	seen := max(page, 1) * CommunityPerPage
+	if hostPlatform == "android" {
+		sem := make(chan struct{}, 4)
+		var wg sync.WaitGroup
+		for i := range list {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				_, err := RepositoryCompatibility(ctx, list[i].Repo, "", hostPlatform)
+				var blocked *UnsupportedPlatform
+				if errors.As(err, &blocked) {
+					list[i].Incompatible = blocked.Reason
+				}
+			}()
+		}
+		wg.Wait()
+	}
 	more := len(list) == CommunityPerPage && seen < min(answer.Total, communityLimit)
 	return &CommunityPage{Listings: list, More: more}, nil
 }

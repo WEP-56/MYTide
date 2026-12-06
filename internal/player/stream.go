@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/audio"
@@ -104,7 +105,7 @@ func (d *download) run(ctx context.Context, url string, headers map[string]strin
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	res, err := music.HeadersStay(http.DefaultClient, req.URL.Hostname(), headers).Do(req)
+	res, err := music.HeadersStay(music.Client(0), req.URL.Hostname(), headers).Do(req)
 	if err != nil {
 		finish(err)
 		return
@@ -670,14 +671,15 @@ const (
 )
 
 type spectrum struct {
-	mu     sync.RWMutex
-	rate   int
-	ring   []measured // chunk c in ring[c%len(ring)], if it's still there
-	window [fftSize]float32
-	acc    []float32 // mono samples of the chunk being filled
-	accAt  int64     // its first frame
-	edges  [Bands + 1]int
-	fft    []complex128
+	disabled *atomic.Bool
+	mu       sync.RWMutex
+	rate     int
+	ring     []measured // chunk c in ring[c%len(ring)], if it's still there
+	window   [fftSize]float32
+	acc      []float32 // mono samples of the chunk being filled
+	accAt    int64     // its first frame
+	edges    [Bands + 1]int
+	fft      []complex128
 }
 
 // Waveform is a short, signed time-domain trace, not frequency magnitudes.
@@ -717,7 +719,7 @@ func newSpectrum(rate int) *spectrum {
 // feed takes stereo samples decoded from frame at, unless the stream
 // measures no spectrum.
 func (s *spectrum) feed(at int64, stereo []float32) {
-	if s == nil {
+	if s == nil || s.disabled != nil && s.disabled.Load() {
 		return
 	}
 	if s.accAt < 0 || at != s.accAt+int64(len(s.acc)) {
@@ -778,6 +780,9 @@ func (s *spectrum) analyze(chunk int64) {
 
 // at returns the bands of frame, or false if not measured.
 func (s *spectrum) at(frame int64) ([Bands]float32, bool) {
+	if s == nil || s.disabled != nil && s.disabled.Load() {
+		return [Bands]float32{}, false
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	c := frame / fftSize
@@ -793,7 +798,7 @@ func (s *spectrum) at(frame int64) ([Bands]float32, bool) {
 
 // waveformAt looks up the chunk that is audible, not the newest decoded one.
 func (s *spectrum) waveformAt(frame int64) (Waveform, bool) {
-	if s == nil || frame < 0 {
+	if s == nil || frame < 0 || s.disabled != nil && s.disabled.Load() {
 		return Waveform{}, false
 	}
 	s.mu.RLock()

@@ -92,6 +92,9 @@ func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 
 // stage shows the lyrics of tr on the whole stage.
 func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
+	if a.lowOverhead() {
+		return
+	}
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	w, h := c.Size()

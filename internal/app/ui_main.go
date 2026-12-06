@@ -20,6 +20,7 @@ func (a *app) sideWidth() float32 {
 }
 
 func (a *app) view(c *ui.Context) {
+	a.lowOverheadFrame(c)
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	p := a.pal
@@ -190,10 +191,12 @@ func (a *app) titleBar(c *ui.Context) {
 		if iconButton(c.Key("theme-toggle"), themeIcon, 17, p.muted, T("Switch Theme")).Clicked() {
 			a.toggleAppearance()
 		}
+		a.fullScreenButton(c, p.muted)
 	})
 }
 
 func (a *app) shortcuts(c *ui.Context) {
+	c.OnShortcut(ui.Alt, ui.KeyEnter, a.toggleFullScreen)
 	c.OnShortcut(0, ui.KeyBack, a.back)
 	c.OnShortcut(0, ui.KeyForward, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
@@ -202,10 +205,12 @@ func (a *app) shortcuts(c *ui.Context) {
 		a.nowPlaying, a.queueOpen = false, false
 		a.searchBox.Focus(c)
 	})
-	if a.queueOpen || a.nowPlaying {
+	if a.queueOpen || a.nowPlaying || a.isFullScreen() {
 		c.OnShortcut(0, ui.KeyEscape, func() {
 			if a.queueOpen {
 				a.queueOpen = false
+			} else if a.isFullScreen() {
+				a.setFullScreen(false)
 			} else {
 				a.nowPlaying = false
 			}

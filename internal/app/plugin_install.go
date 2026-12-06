@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/url"
 	"path/filepath"
@@ -66,7 +67,7 @@ var confirmRemovePlugin = func(a *app, name string, yes func()) {
 			Parent:             parent,
 			Type:               mygo.MessageWarning,
 			Message:            Tf("Remove %s?", name),
-			Detail:             T("Its folder moves to the Trash. Its settings stay, in case you install it again."),
+			Detail:             T("Its folder moves to the Trash. Its data stays. The removal will also apply to your other devices on their next WebDAV sync."),
 			Buttons:            []string{T("Cancel"), T("Remove")},
 			DefaultButton:      1,
 			DestructiveButtons: []int{1},
@@ -213,6 +214,9 @@ func (a *app) installFromDisk(folder bool) {
 
 // installError says what went wrong, in the listener's language if it can.
 func installError(err error) string {
+	if blocked, ok := errors.AsType[*plugin.UnsupportedPlatform](err); ok {
+		return T("Not available on this device") + ": " + T(blocked.Reason)
+	}
 	if errors.Is(err, plugin.ErrNoRepo) {
 		return T("There's no such public repository on GitHub")
 	}
@@ -281,6 +285,10 @@ func pluginOf(lib *library) *plugin.Plugin {
 // pluginInstalled takes in what was just installed: a new plugin, or a new
 // version of one, which takes its place without opening the app again.
 func (a *app) pluginInstalled(id string) error {
+	return a.registerPlugin(id, true)
+}
+
+func (a *app) registerPlugin(id string, explicit bool) error {
 	defer a.scheduleWebDAV()
 	in := &a.installer
 	delete(a.settings.PluginUpdates, id)
@@ -290,6 +298,12 @@ func (a *app) pluginInstalled(id string) error {
 	p, err := plugin.Load(filepath.Join(pluginsDir(), id), userDataDir("plugin-data"))
 	if err != nil {
 		return err
+	}
+	if explicit {
+		if err := a.syncInventory().Mark(pluginEntry(p), false); err != nil {
+			p.Close()
+			return fmt.Errorf("recording plugin installation: %w", err)
+		}
 	}
 	lib := newLibrary(p)
 	at := slices.IndexFunc(a.allLibs, func(l *library) bool { return l.id == id })
@@ -325,24 +339,25 @@ func (a *app) removePlugin(lib *library) {
 		return
 	}
 	p := pluginOf(lib)
-	if p == nil || (len(a.libs) == 1 && a.libs[0] == lib) {
+	if p == nil || len(a.allLibs) <= 1 || a.installer.removing > 0 {
 		return
 	}
-	a.allLibs = slices.DeleteFunc(slices.Clone(a.allLibs), func(l *library) bool { return l == lib })
-	a.plugins = slices.DeleteFunc(a.plugins, func(q *plugin.Plugin) bool { return q == p })
-	a.enabledChanged()
-	if a.library == lib {
-		a.leaveSource()
-	}
-	delete(a.settings.PluginUpdates, lib.id)
-	delete(a.installer.found, lib.id)
-	a.settings.save()
 	a.installer.removing++
 	go func() {
-		if err := p.Remove(trashItem); err != nil {
-			log.Printf("removing plugin %s: %v", lib.id, err)
+		err := a.syncInventory().Mark(pluginEntry(p), true)
+		if err == nil {
+			err = removePluginFiles(p)
 		}
-		a.post(func() { a.installer.removing--; a.scheduleWebDAV() })
+		a.post(func() {
+			a.installer.removing--
+			if err != nil {
+				log.Printf("removing plugin %s: %v", lib.id, err)
+				a.toast = T("Couldn't remove the plugin; check the log and retry")
+			} else {
+				a.detachPlugin(lib, p)
+			}
+			a.scheduleWebDAV()
+		})
 	}()
 	a.redraw()
 }
@@ -706,8 +721,8 @@ func (a *app) pluginMenu(c *ui.Context, lib *library, p palette) {
 			revealFolder(plug.Dir())
 		}
 		m.Separator()
-		last := len(a.libs) == 1 && a.libs[0] == lib
-		if m.Item(T("Remove…")).Disabled(last || a.installer.updating[lib.id]).Chosen() {
+		last := len(a.allLibs) <= 1
+		if m.Item(T("Remove…")).Disabled(last || a.installer.updating[lib.id] || a.installer.removing > 0).Chosen() {
 			confirmRemovePlugin(a, lib.name(), func() { a.removePlugin(lib) })
 		}
 	})

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/davsync"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
@@ -60,12 +61,19 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
-	win   *mygo.Window
-	notch *notch
-	tray  *mygo.Tray // the icon in the menu bar or notification area, while it shows
-	art   *artCache
-	pl    *player.Player
-	pal   palette
+	pluginInventory *davsync.Inventory
+	win             *mygo.Window
+	notch           *notch
+	tray            *mygo.Tray // the icon in the menu bar or notification area, while it shows
+	art             *artCache
+	imageCache      *music.ImageCache
+	developer       developerState
+	proxyEdit       *proxyDraft
+	dlyr            *desktopLyrics
+	screen          fullscreenWindow
+	displayRelease  func()
+	pl              *player.Player
+	pal             palette
 
 	// libs are the sources, the built-in one first, and what the app has of
 	// each. The active one's is embedded: a.mine is what the active source
@@ -176,9 +184,11 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	settings  settings
-	cacheUsed int64 // the bytes the song cache takes, -1 until measured
-	updates   bool  // the update plugin is used (useUpdater)
+	imageCacheUsed int64
+	imageCacheJobs []func()
+	settings       settings
+	cacheUsed      int64 // the bytes the song cache takes, -1 until measured
+	updates        bool  // the update plugin is used (useUpdater)
 
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept
@@ -206,6 +216,9 @@ func (a *app) post(fn func()) {
 }
 
 func (a *app) redraw() {
+	if a.dlyr != nil && a.dlyr.sync() && a.dlyr.win != nil {
+		a.dlyr.win.Invalidate()
+	}
 	if a.win != nil {
 		a.win.Invalidate()
 	}
@@ -241,6 +254,11 @@ func userDataDir(sub string) string {
 // makeSources makes the built-in source and those of the plugins dropped in,
 // none of them started yet, and makes active the one last used, if it's there.
 func (a *app) makeSources() {
+	a.pluginInventory = davsync.NewInventory(userDataDir("plugin-sync-inventory.json"))
+	if mobileShell {
+		plugin.SetHostPlatform("android")
+	}
+	plugin.SetCompatibilityCacheDir(userDataDir("plugin-compatibility"))
 	a.local = local.New(userDataDir("local"))
 	builtIn := newLibrary(a.local)
 	a.allLibs = []*library{builtIn}
@@ -344,18 +362,30 @@ func Run() error {
 		return nil
 	}
 	a := &app{
-		signInOver:  new(atomic.Pointer[mygo.Window]),
-		settingText: map[string]*string{},
-		lyricAt:     -1,
-		cacheUsed:   -1,
+		signInOver:     new(atomic.Pointer[mygo.Window]),
+		settingText:    map[string]*string{},
+		lyricAt:        -1,
+		cacheUsed:      -1,
+		imageCacheUsed: -1,
 	}
+	defer a.releaseDisplay()
+	restoreLog := a.installDeveloperLog()
+	defer restoreLog()
 	// MYTide has no release feed yet; never update from the upstream product.
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		if !mobileShell {
+			if err := a.settings.applyProxy(); err != nil {
+				a.toast = T("Saved proxy settings are invalid. Fix them in Settings and restart.")
+			}
+		}
+		a.developer.logs.SetEnabled(a.settings.DeveloperLogging)
+		a.imageCache = newImageCache(a.settings.ArtworkCacheMB)
+		music.Images = a.imageCache
 		a.settings.applyAppearance()
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
 		a.npPane = a.lyricsPaneChosen()
-		if a.settings.PlayerStyle != "" {
+		if a.settings.PlayerStyle != "" && !a.lowOverhead() {
 			go retroBitmaps() // rendered before Now Playing first shows them
 		}
 		a.makeSources()
@@ -363,6 +393,7 @@ func Run() error {
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
 		a.pl = player.New(a.post)
+		a.applyLowOverhead()
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed
@@ -397,8 +428,19 @@ func Run() error {
 		if err := a.win.SetIcon(assets.Icon); err != nil {
 			log.Println("window icon:", err)
 		}
+		a.screen = a.win
+		a.win.OnEnterFullScreen(a.redraw)
+		a.win.OnLeaveFullScreen(a.redraw)
+		a.win.OnShow(func() { a.syncDisplayAwake(!a.win.IsMinimized()) })
+		a.win.OnHide(func() { a.syncDisplayAwake(false) })
+		a.win.OnMinimize(func() { a.syncDisplayAwake(false) })
+		a.win.OnRestore(func() { a.syncDisplayAwake(a.win.IsVisible()) })
+		a.syncDisplayAwake(a.win.IsVisible() && !a.win.IsMinimized())
 		a.setMenu()
 		a.boot()
+		if !mobileShell {
+			a.syncDesktopLyrics()
+		}
 		// The notch player is macOS's, over its menu bar: elsewhere it would
 		// hang at the top of the screen as a black box.
 		if runtime.GOOS == "darwin" {
@@ -451,6 +493,10 @@ func Run() error {
 	// Windows leaves an icon in the notification area after its app until
 	// the pointer passes over it.
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		if a.dlyr != nil {
+			a.dlyr.close()
+		}
+		a.releaseDisplay()
 		if a.tray != nil {
 			a.tray.Destroy()
 		}

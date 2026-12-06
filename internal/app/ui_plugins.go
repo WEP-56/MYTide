@@ -595,6 +595,9 @@ func (a *app) listingCard(c *ui.Context, l *plugin.Listing, installed bool) {
 			desc = l.Repo
 		}
 		ui.Text(c, desc).FontSize(12.5).TextColor(p.muted).LineHeight(1.4).Lines(2, 2).Grow(1)
+		if l.Incompatible != "" {
+			ui.Text(c, T("Not available on this device")+": "+T(l.Incompatible)).FontSize(11.5).TextColor(p.muted)
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconStar).Size(13, 13).TextColor(p.faint)
 			ui.Text(c, count(l.Stars)).FontSize(12).TextColor(p.muted).Grow(1)
@@ -610,7 +613,7 @@ func (a *app) listingCard(c *ui.Context, l *plugin.Listing, installed bool) {
 			if busy {
 				label = T("Downloading…")
 			}
-			b := ui.Button(c.Key("install"), label).Label(Tf("Install %s", l.Name)).Disabled(busy)
+			b := ui.Button(c.Key("install"), label).Label(Tf("Install %s", l.Name)).Disabled(busy || l.Incompatible != "")
 			if b.Clicked() && !busy {
 				a.installRepo(l.Repo)
 			}

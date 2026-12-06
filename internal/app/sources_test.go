@@ -1379,7 +1379,9 @@ func TestRemovePlugin(t *testing.T) {
 		t.Fatal("removed though the listener said no")
 	}
 	answer = true
+	ch := posts(a)
 	remove()
+	until(t, ch, func() bool { return a.installer.removing == 0 })
 	if slices.Contains(a.allLibs, lib) || slices.Contains(a.libs, lib) || slices.Contains(a.plugins, p) {
 		t.Error("still a source")
 	}

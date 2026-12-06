@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/davsync"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 	"mygo-music/internal/plugin"
@@ -372,6 +373,7 @@ func addFake(a *app, src music.Source) *library {
 // newTestApp is an app with one source, a fakeSource called "fake": see fake.
 func newTestApp() *app {
 	a := &app{signInOver: new(atomic.Pointer[mygo.Window]), settings: defaultSettings(), settingText: map[string]*string{}, lyricAt: -1}
+	a.pluginInventory = davsync.NewInventory("")
 	a.library = addFake(a, newFakeSource("fake"))
 	a.route = route{page: pageHome, src: "fake"}
 	a.art = newArtCache(func(func()) {})

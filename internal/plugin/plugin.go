@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,6 +123,7 @@ func (ps Programs) Allows(dir, command string) bool {
 
 // Manifest is a plugin's plugin.json.
 type Manifest struct {
+	Platforms []string `json:"platforms,omitempty"`
 	music.Info
 	Main string `json:"main,omitempty"`
 	// Icon is a picture of the plugin in its folder, PNG, JPEG or WebP, which
@@ -202,6 +202,9 @@ func Load(dir, dataDir string) (*Plugin, error) {
 	}
 	if m.ID == "" {
 		return nil, fmt.Errorf("%s: plugin.json needs an id", dir)
+	}
+	if err := CheckCompatibility(m, hostPlatform); err != nil {
+		return nil, err
 	}
 	// The id names the plugin's data folder, so it may not lead out of it
 	// into another plugin's, as ".." would.
@@ -504,7 +507,7 @@ func (p *Plugin) webOptions() webapi.Options {
 	if len(hosts) == 0 {
 		return webapi.Options{}
 	}
-	opts := webapi.Options{Client: &http.Client{Timeout: 10 * time.Minute}}
+	opts := webapi.Options{Client: music.Client(10 * time.Minute)}
 	for _, h := range hosts {
 		if h == "*" {
 			return opts

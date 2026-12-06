@@ -555,6 +555,10 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 
 // nowPlayingBars dance in the row of the track playing.
 func (a *app) nowPlayingBars(c *ui.Context) {
+	if a.lowOverhead() {
+		ui.Icon(c, iconPlay).Size(16, 14).TextColor(a.pal.accent)
+		return
+	}
 	color := a.pal.accent
 	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()

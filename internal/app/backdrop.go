@@ -111,6 +111,9 @@ type backdropCache struct {
 
 // backdrop paints the selected dynamic style; the default is painted by the shell.
 func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
+	if a.lowOverhead() {
+		return
+	}
 	pl := a.pl
 	style, still := backdropStyles[a.settings.backdropIndex()], c.Preferences().ReduceMotion
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {

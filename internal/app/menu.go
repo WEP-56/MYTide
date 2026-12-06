@@ -71,6 +71,7 @@ func (a *app) setMenu() {
 			})},
 		}},
 		{Label: T("Window"), Submenu: []*mygo.MenuItem{
+			{Label: T("Full screen"), Click: run(a.toggleFullScreen)},
 			{Role: mygo.RoleMinimize, Label: T("Minimize")},
 			{Role: mygo.RoleZoom, Label: T("Zoom")},
 			{Role: mygo.RoleClose, Label: T("Close")},

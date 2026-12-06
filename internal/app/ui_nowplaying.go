@@ -60,6 +60,14 @@ func (a *app) npAtRest(open bool) bool {
 // it going over the sidebar's material while the page above it hid it at
 // once.
 func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
+	if a.lowOverhead() {
+		a.npT, a.npShift, a.npHeld, a.npPull = b2f(open), 0, false, 0
+		if open && a.pl.Current() != nil {
+			ui.Box(c.Key("low-overhead-player")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Children(func() { a.nowPlayingView(c, true) })
+		}
+		return
+	}
 	_, h := c.Size()
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	// With less motion it only fades, in place.
@@ -151,7 +159,7 @@ func (a *app) nowPlayingView(c *ui.Context, pointerIn bool) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
-	art := a.art.get(sized(tr.Album.ImageURL, 600), true)
+	art := a.art.get(sized(tr.Album.ImageURL, 600), !a.lowOverhead())
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art
@@ -166,6 +174,9 @@ func (a *app) nowPlayingView(c *ui.Context, pointerIn bool) {
 	accent := tint.Mix(white, 0.45)
 
 	bg := tint.Mix(ui.Hex("#1d1c19"), 0.72)
+	if a.lowOverhead() {
+		bg, accent = ui.Hex("#1d1c19"), white
+	}
 	root := ui.Box(c.Key("now-playing")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(bg).TextColor(white)
 	root.Background(root.AnimateColor("tide-background", bg, ui.Animation{Duration: 700 * time.Millisecond}))
@@ -174,6 +185,9 @@ func (a *app) nowPlayingView(c *ui.Context, pointerIn bool) {
 		// Its colors, still or as fog, behind everything.
 		bloom := ui.Box(c.Key("bloom")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough()
 		bloom.Children(func() {
+			if a.lowOverhead() {
+				return
+			}
 			if a.settings.backdropIndex() != 0 {
 				a.backdrop(c, shown, tint)
 				return
@@ -189,7 +203,9 @@ func (a *app) nowPlayingView(c *ui.Context, pointerIn bool) {
 
 func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
 	pl := a.pl
-	a.commentsFor(tr)
+	if !a.lowOverhead() || a.npPane == paneComments {
+		a.commentsFor(tr)
+	}
 	// An episode has what it is about and its captions in place of lyrics; a
 	// song, lyrics in place of those. Comments are for a source that has them.
 	switch episode := tr.ShowID != ""; {
@@ -209,7 +225,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 	{
 		ui.Box(c).Height(topBar(c)).Shrink(0)
 		defer a.immersiveToolbar(c, pointerIn)
-		if a.npPane == paneStage {
+		if a.effectivePane() == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
 			a.stage(c, tr, accent)
@@ -285,7 +301,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 				// with the cover, it left the top of the window empty, cutting
 				// off the lines before the one sung.
 				ui.Box(c).Height(npCoverTop)
-				switch a.npPane {
+				switch a.effectivePane() {
 				case paneLyrics:
 					a.lyricsPane(c, tr, h)
 				case paneComments:
@@ -352,7 +368,10 @@ func (a *app) npTabs() []npTab {
 		}
 
 	} else {
-		tabs = []npTab{{paneLyrics, T("Lyrics")}, {paneStage, T("Stage")}}
+		tabs = []npTab{{paneLyrics, T("Lyrics")}}
+		if !a.lowOverhead() {
+			tabs = append(tabs, npTab{paneStage, T("Stage")})
+		}
 	}
 	if tr != nil && a.trackLib(tr).can("comments") {
 		tabs = append(tabs, npTab{paneComments, T("Comments")})
@@ -369,6 +388,15 @@ func (a *app) paneTabs(c *ui.Context) {
 // choosePane shows pane i in Now Playing, remembering lyrics or the stage,
 // whichever was chosen, for the next song.
 func (a *app) choosePane(i int) {
+	if a.lowOverhead() && i == paneStage {
+		return
+	}
+	if a.lowOverhead() && i == paneLyrics {
+		// The temporary plain presentation must not replace the saved stage
+		// choice, including when returning from comments or podcast details.
+		a.npPane = a.lyricsPaneChosen()
+		return
+	}
 	a.npPane = i
 	if (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
 		a.settings.LyricsStage = i == paneStage
@@ -449,7 +477,7 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 		icon = iconMicVocal
 	}
 	b := iconButton(c.Key(i), icon, 20, white.Alpha(0.7), label).Tooltip(label).Size(38, 38)
-	if a.npPane == i {
+	if a.effectivePane() == i {
 		b.Background(white.Alpha(0.14)).TextColor(white)
 	}
 	if b.Clicked() {
@@ -547,7 +575,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
-						if on && len(l.Words) > 0 {
+						if on && len(l.Words) > 0 && !a.lowOverhead() {
 							// The line sung lights up word by word as it is sung.
 							ui.RichText(c.Key("words")).Lang(lang).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {
@@ -638,7 +666,7 @@ func (g *lyricGlide) to(c *ui.Context, s *ui.ScrollState, target float32) {
 	lag, v := g.at(now)
 	shown := float64(s.Y) + lag
 	g.target, g.pending = target, true
-	g.on = !c.Preferences().ReduceMotion
+	g.on = !c.Preferences().ReduceMotion && !c.Instant()
 	g.start, g.a = now, shown-float64(target)
 	g.b = v + lyricOmega*g.a
 	c.AnimationFrame()

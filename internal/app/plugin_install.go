@@ -619,7 +619,11 @@ func (a *app) installDialog(c *ui.Context, p palette) {
 				ui.Text(c, T("Asks for no network")).FontSize(13).TextColor(p.muted)
 			}
 			if len(perms.Process) > 0 {
-				ui.Text(c, programsWarning(perms.Process)).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+				warning := programsWarning(perms.Process)
+				if mobileShell {
+					warning = T("External programs are unavailable on Android. Features that need them may not work.")
+				}
+				ui.Text(c, warning).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 			}
 			problem()
 			buttons(T("Install"), in.busy, Tf("Install %s", pending.Manifest.Name), a.confirmInstall)

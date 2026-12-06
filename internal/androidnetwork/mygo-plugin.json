@@ -1,0 +1,9 @@
+{
+ "mobile": {
+  "id": "mytidenetwork",
+  "android": {
+   "sources": ["android/*.kt"],
+   "class": "MYTideNetworkPlugin"
+  }
+ }
+}

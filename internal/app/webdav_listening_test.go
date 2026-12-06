@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"mygo-music/internal/davsync"
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
@@ -56,6 +58,26 @@ func TestWebDAVListeningDoesNotReplaceActiveQueue(t *testing.T) {
 	until(t, ch, func() bool { return !b.dav.saving })
 }
 
+func TestWebDAVOptionalProcessPermissionDoesNotBlockDownload(t *testing.T) {
+	c, files, _ := syncTestServer(t)
+	document := davsync.Document{Version: 1, Entries: []davsync.Entry{{ID: "optional-programs", Repo: "owner/optional", Version: "v1", RequiresProcess: true}}}
+	sealed, _ := davsync.Seal(document, "test")
+	(*files)["/sync/mytide-sync-v1.json"] = sealed
+	oldPlatform, oldFetch := plugin.HostPlatform(), syncFetchVersion
+	t.Cleanup(func() { plugin.SetHostPlatform(oldPlatform); syncFetchVersion = oldFetch })
+	plugin.SetHostPlatform("android")
+	calls := 0
+	syncFetchVersion = func(context.Context, string, string, string) (*plugin.Pending, error) {
+		calls++
+		return nil, fmt.Errorf("download unavailable in test")
+	}
+	a := newTestApp()
+	issues, err := runSyncTest(t, a, c)
+	if err != nil || len(issues) != 1 || calls != 1 || a.dav.unsupported["optional-programs"] != "" {
+		t.Fatalf("optional dependency blocked by inventory: calls=%d issues=%v err=%v", calls, issues, err)
+	}
+}
+
 func TestListeningPayloadExcludesLocalFilesAndValidatesOrder(t *testing.T) {
 	a := newTestApp()
 	tr := song("remote", "Remote")
@@ -83,7 +105,7 @@ func TestListeningPayloadExcludesLocalFilesAndValidatesOrder(t *testing.T) {
 
 func TestWebDAVSkipsIncompatiblePluginBeforeDownload(t *testing.T) {
 	c, files, writes := syncTestServer(t)
-	document := davsync.Document{Version: 1, Entries: []davsync.Entry{{ID: "desktop-only", Repo: "owner/desktop", Version: "v1", RequiresProcess: true}}}
+	document := davsync.Document{Version: 1, Entries: []davsync.Entry{{ID: "desktop-only", Repo: "owner/desktop", Version: "v1", Platforms: []string{"windows"}, RequiresProcess: true}}}
 	sealed, _ := davsync.Seal(document, "test")
 	(*files)["/sync/mytide-sync-v1.json"] = sealed
 	oldPlatform := plugin.HostPlatform()

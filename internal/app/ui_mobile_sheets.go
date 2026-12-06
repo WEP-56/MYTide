@@ -54,6 +54,8 @@ func (a *app) mobileSheetTitle() string {
 		return T("Sleep Timer")
 	case "install":
 		return T("Install a Plugin")
+	case "proxy":
+		return T("Proxy")
 	case "options":
 		return a.mobile.title
 	}
@@ -135,6 +137,8 @@ func (a *app) mobileSheets(c *ui.Context) {
 						a.mobileSleepOptions(c)
 					case "install":
 						a.mobileInstallOptions(c)
+					case "proxy":
+						a.mobileProxySettings(c)
 					case "options":
 						for _, option := range a.mobile.options {
 							if a.mobileAction(c.Key(option), nil, option, "", option == a.mobile.selected).Clicked() {
@@ -597,9 +601,46 @@ func (a *app) mobileSettings(c *ui.Context) {
 						}
 					})
 				}
+				labels = make([]string, len(imageCacheLimits))
+				value = fmt.Sprintf("%d MB", s.ArtworkCacheMB)
+				for i, limit := range imageCacheLimits {
+					labels[i] = T(limit.label)
+					if s.ArtworkCacheMB == limit.mb {
+						value = labels[i]
+					}
+				}
+				choose(c, T("Artwork Cache"), value, labels, func(v string) {
+					for _, limit := range imageCacheLimits {
+						if v == T(limit.label) {
+							s.ArtworkCacheMB = limit.mb
+							a.changed()
+							a.applyImageCacheLimit()
+						}
+					}
+				})
+				if a.mobileAction(c, nil, T("Clear Artwork Cache"), cacheSizeUsage(a.imageCacheUsed), false).Clicked() {
+					a.mobileChoose(T("Clear Artwork Cache"), []string{T("Clear"), T("Cancel")}, "", func(v string) {
+						if v == T("Clear") {
+							a.clearImageCache()
+						}
+					})
+				}
+			})
+			group(T("Network"), iconSettings, func() {
+				labels := map[string]string{"system": T("System Proxy"), "none": T("No Proxy"), "custom": T("Custom Proxy")}
+				if a.mobileAction(c, nil, T("Proxy"), labels[proxyMode(*s)], false).Clicked() {
+					a.proxyEdit = &proxyDraft{proxyMode(*s), s.ProxyURL}
+					a.mobileOpen("proxy")
+				}
 			})
 			group(T("About MYTide"), iconInfo, func() { a.aboutContent(c) })
 		})
+	})
+}
+
+func (a *app) mobileProxySettings(c *ui.Context) {
+	a.proxySettings(c, func(label, desc string, control func()) {
+		settingsRowView(c, a.pal, label, desc, control)
 	})
 }
 

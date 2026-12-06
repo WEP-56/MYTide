@@ -465,6 +465,10 @@ func (a *app) pluginPermissions(c *ui.Context, lib *library, g guarded, p palett
 		if len(perms.Process) == 0 {
 			return
 		}
+		if mobileShell {
+			ui.Text(c, T("External programs are unavailable on Android. Features that need them may not work.")).FontSize(12.5).TextColor(p.muted).LineHeight(1.4)
+			return
+		}
 		// Allowed, it's a line as the network's is; not yet, it asks, in the
 		// accent's tint, for it may be what the plugin needs to work.
 		granted := g.Granted()

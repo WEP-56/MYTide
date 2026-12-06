@@ -375,10 +375,8 @@ func Run() error {
 	// MYTide has no release feed yet; never update from the upstream product.
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
-		if !mobileShell {
-			if err := a.settings.applyProxy(); err != nil {
-				a.toast = T("Saved proxy settings are invalid. Fix them in Settings and restart.")
-			}
+		if err := a.settings.applyProxy(); err != nil {
+			a.toast = T("Saved proxy settings are invalid. Fix them in Settings and restart.")
 		}
 		a.developer.logs.SetEnabled(a.settings.DeveloperLogging)
 		a.imageCache = newImageCache(a.settings.ArtworkCacheMB)

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"mygo-music/internal/local"
@@ -193,7 +195,20 @@ func githubSendContext(ctx context.Context, url, accept string) (*http.Response,
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		res, err := installClient.Do(req)
-		if err != nil || token == "" || res.StatusCode != http.StatusUnauthorized {
+		if err != nil {
+			// Redirect URLs contain long-lived-looking but temporary signed query
+			// strings. Keep the failed host and cause without exposing the URL.
+			if e, ok := errors.AsType[*neturl.Error](err); ok {
+				failed, _ := neturl.Parse(e.URL)
+				host := req.URL.Hostname()
+				if failed != nil && failed.Hostname() != "" {
+					host = failed.Hostname()
+				}
+				err = fmt.Errorf("connecting to %s: %w", host, e.Err)
+			}
+			return nil, err
+		}
+		if token == "" || res.StatusCode != http.StatusUnauthorized {
 			return res, err
 		}
 		res.Body.Close()
@@ -477,6 +492,34 @@ func download(url, path string) error {
 }
 
 func downloadContext(ctx context.Context, url, path string) error {
+	// Start over at the stable release URL, not its temporary CDN redirect.
+	// Each attempt truncates the partial archive; nothing installs until a full
+	// download has passed the existing ZIP and plugin validation.
+	for attempt := 0; ; attempt++ {
+		err := downloadAttempt(ctx, url, path)
+		if err == nil {
+			return nil
+		}
+		os.Remove(path)
+		if attempt >= 2 || !interruptedTransfer(err) || ctx.Err() != nil {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 250 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func interruptedTransfer(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
+
+func downloadAttempt(ctx context.Context, url, path string) error {
 	// An asset from the API comes as itself with this, and as its description
 	// without; a zipball refuses it.
 	accept := ""

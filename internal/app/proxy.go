@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"github.com/egoist/mygo/netproxy"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/net/http/httpproxy"
 	"mygo-music/internal/music"
@@ -36,7 +35,7 @@ func resolveSystemProxy(r *http.Request) (*url.URL, error) {
 		}
 		return config.ProxyFunc()(r.URL)
 	}
-	return netproxy.Proxy(r)
+	return platformSystemProxy(r)
 }
 
 var proxyEnvNames = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"}
@@ -148,7 +147,13 @@ func (a *app) proxySettings(c *ui.Context, row settingsRow) {
 		a.proxyEdit = &proxyDraft{proxyMode(a.settings), a.settings.ProxyURL}
 	}
 	d := a.proxyEdit
-	row(T("Proxy"), T("Applies to app requests, downloads and Windows sign-in pages after restarting MYTide."), func() {
+	desc := T("Applies to app requests, downloads and Windows sign-in pages after restarting MYTide.")
+	policy := T("System mode follows the environment and system settings. Local playback services stay direct. Child programs may have their own proxy rules.")
+	if mobileShell {
+		desc = T("Applies to app requests and downloads after restarting MYTide. Web sign-in follows Android network settings.")
+		policy = T("System mode follows Android proxy settings and VPN routing. Custom proxies must be reachable from this device.")
+	}
+	row(T("Proxy"), desc, func() {
 		ids := []string{"system", "none", "custom"}
 		at := 0
 		for i, id := range ids {
@@ -165,7 +170,7 @@ func (a *app) proxySettings(c *ui.Context, row settingsRow) {
 			ui.TextInput(c.Key("proxy-url"), &d.address).Width(220).MaxWidthPercent(100).Label(T("Proxy Address")).Placeholder("http://127.0.0.1:7890")
 		})
 	}
-	row(T("Save proxy settings"), T("System mode follows the environment and system settings. Local playback services stay direct. Child programs may have their own proxy rules."), func() {
+	row(T("Save proxy settings"), policy, func() {
 		if ui.Button(c.Key("save-proxy"), T("Save")).Clicked() {
 			a.saveProxy()
 		}

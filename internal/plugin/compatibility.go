@@ -43,9 +43,9 @@ func CheckCompatibility(m Manifest, platform string) error {
 			return &UnsupportedPlatform{platform, "plugin does not declare support for this platform"}
 		}
 	}
-	if platform == "android" && len(m.Permissions.Process) > 0 {
-		return &UnsupportedPlatform{platform, "requires external desktop programs"}
-	}
+	// Permissions describe capabilities, not mandatory dependencies. For example,
+	// Bilibili streams AAC-LC directly and only uses ffmpeg for HE-AAC. Android
+	// denies spawn at the call site instead of rejecting the whole plugin.
 	return nil
 }
 func onlyOtherPlatformAssets(names []string, platform, arch string) bool {

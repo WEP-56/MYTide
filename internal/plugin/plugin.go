@@ -501,7 +501,7 @@ func (p *Plugin) start() (*vm, error) {
 // how it talks to them. The caller holds p.mu.
 func (p *Plugin) webOptions() webapi.Options {
 	hosts := append([]string(nil), p.manifest.Permissions.Network...)
-	if len(p.manifest.Permissions.Process) > 0 && p.granted {
+	if hostPlatform != "android" && len(p.manifest.Permissions.Process) > 0 && p.granted {
 		hosts = append(hosts, "127.0.0.1", "localhost")
 	}
 	if len(hosts) == 0 {

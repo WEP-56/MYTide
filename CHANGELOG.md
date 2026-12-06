@@ -1,5 +1,13 @@
 # MYTide changes
 
+## 0.4.1 — Android plugin compatibility and shared settings
+
+- Allow plugins with optional process permissions on Android; deny external program execution when requested instead of rejecting the whole plugin.
+- Apply the same compatibility rule to community listings, installation, loading and WebDAV restoration.
+- Add Android proxy settings, Android system proxy resolution, artwork cache capacity and artwork cache clearing.
+- Retry interrupted plugin downloads up to three times and shorten connection errors without signed download URLs.
+- See [release notes](docs/releases/v0.4.1.md) for upgrade details.
+
 ## 0.3.1 — Android stage controls, live progress waveform and macOS
 
 - Add a macOS universal DMG build and release job, including architecture, version and ad-hoc signature verification; not notarized.

@@ -17,11 +17,6 @@ func FetchVersion(ctx context.Context, repo, version, dir string) (*Pending, err
 	if version == "" || len(version) > 200 {
 		return nil, errors.New("missing plugin version")
 	}
-	if hostPlatform == "android" {
-		if _, err := RepositoryCompatibility(ctx, canonical, version, hostPlatform); err != nil {
-			return nil, err
-		}
-	}
 	var rel struct {
 		Tag    string `json:"tag_name"`
 		Zip    string `json:"zipball_url"`

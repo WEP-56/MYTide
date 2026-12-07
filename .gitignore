@@ -11,6 +11,7 @@ MYTide-music-client-ui/
 *.log
 *.test
 /coverage.out
+/internal/androidhelpers/kotlin/build/
 /mygo_windows_*.syso
 /.DS_Store
 Thumbs.db

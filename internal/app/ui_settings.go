@@ -191,12 +191,12 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	}
 
 	add("general", T("General"), iconSettings, func(row settingsRow, block settingsBlock) {
+		row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
+			if ui.Switch(c.Key("low-overhead"), &s.LowOverhead).Label(T("Low overhead mode")).Changed() {
+				a.changed()
+			}
+		})
 		if !mobileShell {
-			row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
-				if ui.Switch(c.Key("low-overhead"), &s.LowOverhead).Label(T("Low overhead mode")).Changed() {
-					a.changed()
-				}
-			})
 			row(T("Full screen"), T("Alt + Enter toggles full screen. Escape closes overlays first, then leaves full screen."), func() {
 				on := a.isFullScreen()
 				if ui.Switch(c.Key("fullscreen"), &on).Label(T("Full screen")).Disabled(a.screen == nil).Changed() {

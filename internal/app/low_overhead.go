@@ -2,8 +2,7 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
-// Desktop first: mobile keeps its existing presentation until adapted.
-func (a *app) lowOverhead() bool { return !mobileShell && a.settings.LowOverhead }
+func (a *app) lowOverhead() bool { return a.settings.LowOverhead }
 
 func (a *app) applyLowOverhead() {
 	on := a.lowOverhead()

@@ -493,7 +493,7 @@ func (a *app) mobileToggle(c *ui.Context, label, hint string, value *bool) {
 				ui.Text(c, hint).FontSize(12).TextColor(a.pal.muted)
 			}
 		})
-		b := ui.ButtonBase(c).Size(46, 28).Radius(14).Label(label)
+		b := ui.ButtonBase(c).Size(46, 28).Shrink(0).Radius(14).Label(label)
 		bg := a.pal.faint
 		if *value {
 			bg = a.pal.accent
@@ -530,6 +530,7 @@ func (a *app) mobileSettings(c *ui.Context) {
 	ui.Scroll(c).Grow(1).TrackScroll(&a.pageScroll).Children(func() {
 		ui.Column(c).Padding(8, 20, 24, 20).Gap(10).Children(func() {
 			group(T("General"), iconSettings, func() {
+				a.mobileToggle(c, T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), &s.LowOverhead)
 				names := []string{T("Follow System"), i18n.Languages[1].Name, "English"}
 				codes := []string{i18n.System, i18n.Chinese, i18n.English}
 				value := names[0]

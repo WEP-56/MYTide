@@ -240,7 +240,9 @@ func githubGetContext(ctx context.Context, path string, out any) (status int, er
 }
 
 // Latest finds what a repository offers now.
-func Latest(repo string) (*Release, error) {
+func Latest(repo string) (*Release, error) { return latestContext(context.Background(), repo) }
+
+func latestContext(ctx context.Context, repo string) (*Release, error) {
 	var rel struct {
 		Tag    string `json:"tag_name"`
 		Zip    string `json:"zipball_url"`
@@ -250,7 +252,7 @@ func Latest(repo string) (*Release, error) {
 			API  string `json:"url"`
 		} `json:"assets"`
 	}
-	status, err := githubGet("/repos/"+repo+"/releases/latest", &rel)
+	status, err := githubGetContext(ctx, "/repos/"+repo+"/releases/latest", &rel)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +277,7 @@ func Latest(repo string) (*Release, error) {
 	var commit struct {
 		SHA string `json:"sha"`
 	}
-	status, err = githubGet("/repos/"+repo+"/commits/HEAD", &commit)
+	status, err = githubGetContext(ctx, "/repos/"+repo+"/commits/HEAD", &commit)
 	if err != nil {
 		return nil, err
 	}
@@ -289,36 +291,56 @@ func Latest(repo string) (*Release, error) {
 // named for none. A release of zips for other platforms alone has none to offer,
 // and -1 leaves its source.
 func pickAsset(names []string, goos, goarch string) int {
-	platforms := []string{"darwin", "linux", "windows", "android", "macos", "win32", "win64"}
-	general := -1
+	best, bestScore := -1, 0
 	for i, name := range names {
 		n := strings.ToLower(name)
 		if !strings.HasSuffix(n, ".zip") {
 			continue
 		}
-		if strings.Contains(n, goos) && strings.Contains(n, goarch) {
-			return i
+		n = strings.NewReplacer("x86_64", "amd64", "arm64-v8a", "arm64", "armeabi-v7a", "arm").Replace(strings.TrimSuffix(n, ".zip"))
+		tokens := strings.FieldsFunc(n, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+		osName, arch := "", ""
+		for _, token := range tokens {
+			switch token {
+			case "android", "windows", "darwin", "linux", "ios":
+				osName = token
+			case "macos", "osx":
+				osName = "darwin"
+			case "win", "win32":
+				osName = "windows"
+			case "win64":
+				osName, arch = "windows", "amd64"
+			case "amd64", "arm64", "arm":
+				arch = token
+			case "x64":
+				arch = "amd64"
+			case "aarch64":
+				arch = "arm64"
+			case "x86", "i386", "i686":
+				arch = "386"
+			}
 		}
-		other := false
-		for _, p := range platforms {
-			other = other || strings.Contains(n, p)
+		if osName != "" && osName != goos || arch != "" && arch != goarch {
+			continue
 		}
-		if !other && general < 0 {
-			general = i
+		score := 1
+		if osName != "" {
+			score += 2
+		}
+		if arch != "" {
+			score++
+		}
+		if score > bestScore {
+			best, bestScore = i, score
 		}
 	}
-	return general
+	return best
 }
 
 // Fetch downloads and unpacks what a repository offers now into dir, the plugins'
 // folder, without installing it, and checks it's a plugin that compiles. Nothing
 // of it runs. Discard or Install it next.
 func Fetch(repo, dir string) (*Pending, error) {
-	if hostPlatform == "android" {
-		if _, err := RepositoryCompatibility(context.Background(), repo, "", hostPlatform); err != nil {
-			return nil, err
-		}
-	}
 	rel, err := Latest(repo)
 	if err != nil {
 		return nil, err

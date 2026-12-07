@@ -13,7 +13,7 @@ MYTide 是一款基于 [MyGo](https://github.com/egoist/mygo) 与
 
 **当前提供 Windows 与 Android 开发预览版。** 可从 Releases 下载 Windows x64 安装包与 Android ARM64 实机 APK；Android 正在进行真机兼容性打磨。
 
-[使用与构建](#开始使用) · [界面预览](#界面预览) · [参与开发](CONTRIBUTING.md) · [反馈问题](https://github.com/WEP-56/MYTide/issues) · [发布页面](https://github.com/WEP-56/MYTide/releases)
+[使用与构建](#开始使用) · [界面预览](#界面预览) · [插件开发](docs/plugins.md) · [参与开发](CONTRIBUTING.md) · [反馈问题](https://github.com/WEP-56/MYTide/issues) · [发布页面](https://github.com/WEP-56/MYTide/releases)
 
 ## 主要功能
 
@@ -71,11 +71,13 @@ macOS 12+ 可从 Releases 下载通用 DMG，包含 Intel 与 Apple 芯片版本
 
 设置中的「缓存」可单独管理封面磁盘缓存，默认上限 512 MiB，支持调整容量、关闭或清理，重启后可复用已缓存的封面。遇到插件或播放问题时，可在「开发者」中开启诊断日志，复现后查看、刷新或复制。日志默认关闭、仅保存在内存中，关闭开关会清空记录；分享前请检查是否包含个人信息。
 
-桌面端设置中的「低开销模式」会关闭律动、装饰背景、音频可视化与相关分析，保留普通歌词和基本播放控制；关闭后恢复原有外观选择。标题栏和播放页提供全屏按钮，也可按 `Alt + Enter` 切换。「保持屏幕常亮」默认关闭，开启后在主窗口可见且未最小化时阻止自动息屏，暂停时也生效。
+Windows、macOS 和 Android 均可在「设置 → 通用」开启「低开销模式」，关闭律动、装饰背景、音频可视化与相关分析，保留普通歌词和基本播放控制；关闭后恢复原有外观选择。Android 同时停止迷你播放器封面旋转与自动切换动画，仍可滑动切歌和拖动进度。
+
+桌面端标题栏和播放页提供全屏按钮，也可按 `Alt + Enter` 切换。「保持屏幕常亮」默认关闭，开启后在主窗口可见且未最小化时阻止自动息屏，暂停时也生效。
 
 「桌面歌词」默认关闭，可在设置或托盘菜单开启。歌词条支持锁定时点击穿透、解锁拖动和缩放、贴附底部任务栏、单双行、字体与颜色设置；低开销模式下保留普通歌词，停止逐字动画和背景绘制。
 
-「网络」提供系统、不使用、自定义三种代理模式，保存后需重启 MYTide。自定义支持无认证的 HTTP、HTTPS、SOCKS5 代理，覆盖应用请求、下载和 Windows WebView2 登录页面，本机播放服务保持直连；插件外部程序会继承代理环境，但是否使用取决于程序自身。macOS 的网页登录仍跟随系统代理，Android 暂不开放此设置。
+「网络」提供系统、不使用、自定义三种代理模式，保存后需重启 MYTide。自定义支持无认证的 HTTP、HTTPS、SOCKS5 代理，覆盖应用请求、下载和 Windows WebView2 登录页面，本机播放服务保持直连；插件外部程序会继承代理环境，但是否使用取决于程序自身。Android 也提供这三种模式；macOS 与 Android 的网页登录遵循系统网络设置。
 
 「云同步」支持插件、受支持登录态，以及可选的播放队列、进度和当前音乐源。另可开启默认关闭的「同步搜索历史」，合并最近 20 条记录，清空也会传播至已开启此项的设备。删除插件会同步到其他设备，旧快照不再自动装回；Android 会跳过已知不兼容插件。已有播放不会被云端状态替换，可在暂停后手动恢复。参与同步的设备需要一并更新到支持新版同步文档的构建，详见 [WebDAV 说明](docs/webdav-sync.md)。
 
@@ -97,7 +99,7 @@ Windows 设置中新增「全局快捷键」，默认关闭，可自定义后台
 
 从 [Releases](https://github.com/WEP-56/MYTide/releases) 下载 `android-arm64.apk`，用于 Android 9 或更新的 ARM64 手机；`android-amd64.apk` 用于 x64 模拟器。安装音乐源插件后可测试歌词／律动首页、搜索、播放队列和媒体通知。左侧账号条的菜单进入设置，在「关于」查看实际版本并反馈问题。
 
-Android 本地文件夹扫描尚未适配，详见 [功能适配记录](docs/android-functionality.md)。发布 APK 使用固定密钥签名，后续可覆盖升级；此前的调试签名包可能需要卸载后安装。
+Android 本地文件夹扫描尚未适配，详见 [平台支持说明](docs/android-functionality.md)。发布 APK 使用固定密钥签名，后续可覆盖升级；此前的调试签名包可能需要卸载后安装。
 
 ### 从源码构建
 
@@ -166,7 +168,9 @@ go vet ./...
 | `examples/demo-plugin` | 插件示例 |
 | `public` | 统一应用图标和界面设计预览 |
 
-插件开发可从 [示例插件](examples/demo-plugin) 与 [mygo-music](https://github.com/egoist/mygo-music) 的插件文档开始。当前插件最低版本检查使用继承的 mygo-music **0.1.26** 协议基线，与 MYTide 自身版本独立；这不意味着所有社区插件都已经验证。
+插件开发从 [开发指南](docs/plugins.md) 开始，包含 manifest、JS 接口、安装发布与真实基准插件。原生 helper 可随插件 ZIP 发布，Android 接入见 [协议参考](docs/plugin-android-protocol.md) 与 [C/C++/Go 构建指南](docs/android-helper-integration.md)。
+
+当前插件最低版本检查使用继承的 mygo-music **0.1.26** 协议基线，与 MYTide 自身版本独立。Android helper 扩展需要含该能力的宿主构建，旧版 v0.4.1 APK 不包含此扩展；已验证范围见开发指南。
 
 欢迎通过 Issue 反馈问题、讨论设计，或提交 Pull Request。开发约定与验证方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -175,6 +179,8 @@ go vet ./...
 - 持续完善 Windows 的布局、交互、播放稳定性和插件兼容性。
 - 补充多 DPI、睡眠唤醒、音频设备切换与长时间播放验证。
 - 持续打磨 Android 原生界面、后台播放与系统媒体控制的真机表现。
+
+待评估和实施的事项见 [开发方向](docs/roadmap.md)。
 
 当前仍是开发预览，尚不承诺正式版稳定性。MYTide 的应用自动更新暂未接入；插件更新功能独立保留。
 

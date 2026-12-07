@@ -466,8 +466,22 @@ func (a *app) pluginPermissions(c *ui.Context, lib *library, g guarded, p palett
 			return
 		}
 		if mobileShell {
-			ui.Text(c, T("External programs are unavailable on Android. Features that need them may not work.")).FontSize(12.5).TextColor(p.muted).LineHeight(1.4)
-			return
+			if ap, ok := g.(interface{ AndroidPrograms() bool }); !ok || !ap.AndroidPrograms() {
+				ui.Text(c, T("External programs are unavailable on Android. Features that need them may not work.")).FontSize(12.5).TextColor(p.muted).LineHeight(1.4)
+				return
+			}
+			ui.Text(c, T("Android runs plugin helpers in a separate process.")).FontSize(12.5).TextColor(p.muted)
+			if ap, ok := g.(interface{ AndroidProgramMappings() map[string]string }); ok {
+				mapping := ap.AndroidProgramMappings()
+				commands := make([]string, 0, len(mapping))
+				for command := range mapping {
+					commands = append(commands, command)
+				}
+				slices.Sort(commands)
+				for _, command := range commands {
+					ui.Text(c, command+" → "+mapping[command]).FontSize(12).TextColor(p.muted)
+				}
+			}
 		}
 		// Allowed, it's a line as the network's is; not yet, it asks, in the
 		// accent's tint, for it may be what the plugin needs to work.

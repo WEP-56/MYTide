@@ -35,3 +35,7 @@ require (
 )
 
 replace github.com/egoist/mygo => ./upstream/mygo
+
+require mygo-music/internal/androidhelpers v0.0.0
+
+replace mygo-music/internal/androidhelpers => ./internal/androidhelpers

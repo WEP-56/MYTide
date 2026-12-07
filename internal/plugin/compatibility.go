@@ -28,6 +28,11 @@ func (e *UnsupportedPlatform) Error() string {
 	return fmt.Sprintf("not compatible with %s: %s", e.Platform, e.Reason)
 }
 func CheckCompatibility(m Manifest, platform string) error {
+	if platform == "android" {
+		if err := checkAndroid(m); err != nil {
+			return err
+		}
+	}
 	if len(m.Platforms) > 0 {
 		found := false
 		for _, p := range m.Platforms {

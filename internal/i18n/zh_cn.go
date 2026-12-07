@@ -2,7 +2,8 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
-	"External programs are unavailable on Android. Features that need them may not work.":                            "Android 不支持外部程序，依赖外部程序的部分功能可能无法使用。",
+	"Android runs plugin helpers in a separate process.":                                                             "Android 在独立进程中运行插件自带的辅助程序。",
+	"External programs are unavailable on Android. Features that need them may not work.":                            "此插件未声明 Android 辅助程序适配，相关功能可能无法使用。",
 	"Applies to app requests and downloads after restarting MYTide. Web sign-in follows Android network settings.":   "重启 MYTide 后应用于网络请求和下载；网页登录跟随 Android 网络设置。",
 	"System mode follows Android proxy settings and VPN routing. Custom proxies must be reachable from this device.": "系统模式跟随 Android 代理设置及 VPN 路由；自定义代理地址必须能从当前设备访问。",
 	"Global shortcuts":        "全局快捷键",

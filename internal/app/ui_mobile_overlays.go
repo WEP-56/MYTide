@@ -7,14 +7,14 @@ import (
 	"time"
 )
 
-func mobileOverlayProgress(c *ui.Context, s *mobileOverlayMotion, open bool) float32 {
+func (a *app) mobileOverlayProgress(c *ui.Context, s *mobileOverlayMotion, open bool) float32 {
 	if s.open != open {
 		s.from = s.progress
 		s.at = c.Now()
 		s.open = open
 	}
 	target := b2f(open)
-	if c.Preferences().ReduceMotion {
+	if a.lowOverhead() || c.Preferences().ReduceMotion {
 		s.progress = target
 		return target
 	}
@@ -31,7 +31,7 @@ func mobileOverlayProgress(c *ui.Context, s *mobileOverlayMotion, open bool) flo
 func (a *app) mobileSheet(c *ui.Context, height float32, content func()) {
 	m := &a.mobile
 	s := &m.sheetMotion
-	progress := mobileOverlayProgress(c, s, m.sheetOpen)
+	progress := a.mobileOverlayProgress(c, s, m.sheetOpen)
 	if !m.sheetOpen && progress <= 0 {
 		return
 	}

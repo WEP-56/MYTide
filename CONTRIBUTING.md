@@ -14,6 +14,12 @@
 
 应用界面使用 Go / MyGo UI；React 设计工程不是构建依赖。音乐源功能通过插件扩展；修改协议前，请考虑现有 mygo-music 插件的兼容性。应用主界面保持原生绘制，插件的独立网页登录窗口是单独的认证流程。
 
+## 插件开发
+
+从 [插件开发指南](docs/plugins.md) 开始。Android 扩展保持原版导出、数据模型和进程通信方式，支持声明与安装包约定见 [协议参考](docs/plugin-android-protocol.md)，原生组件构建见 [helper 指南](docs/android-helper-integration.md)。Go helper 的构建适配目前固定使用 Go 1.27.3，不能直接套用应用开发的“更新版本”要求。
+
+插件协议改动请同步更新上述文档及 [helper 示例](examples/android-process-probe/)，并记录宿主提交、插件版本、ABI、系统和实际测试范围。使用本地夹具、模拟器、真实服务与 ARM64 实机的验证应分别说明。待办集中在 [开发方向](docs/roadmap.md)，使用说明与协议文档不记录会话交接过程。
+
 ## 提交改动
 
 - 尽量围绕一个问题提交改动，说明触发条件、修改后的行为和验证结果。

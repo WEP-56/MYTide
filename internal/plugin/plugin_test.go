@@ -26,6 +26,11 @@ import (
 const echoEnv = "MYGO_MUSIC_TEST_ECHO"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(echoEnv) == "flood" {
+		for {
+			fmt.Println("flood")
+		}
+	}
 	if os.Getenv(echoEnv) == "fail" {
 		fmt.Fprintln(os.Stderr, "the reason it stopped")
 		os.Exit(1)

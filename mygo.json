@@ -15,6 +15,7 @@
   },
   "windows": {},
   "android": {
+	"extractNativeLibs": true,
     "minSdk": 28,
     "v1Signing": true
   },

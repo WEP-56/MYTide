@@ -123,7 +123,8 @@ func (ps Programs) Allows(dir, command string) bool {
 
 // Manifest is a plugin's plugin.json.
 type Manifest struct {
-	Platforms []string `json:"platforms,omitempty"`
+	Android   *AndroidSupport `json:"android,omitempty"`
+	Platforms []string        `json:"platforms,omitempty"`
 	music.Info
 	Main string `json:"main,omitempty"`
 	// Icon is a picture of the plugin in its folder, PNG, JPEG or WebP, which
@@ -264,6 +265,11 @@ func Load(dir, dataDir string) (*Plugin, error) {
 	readJSON(filepath.Join(p.data, "settings.json"), &p.settings)
 	readJSON(filepath.Join(p.data, "storage.json"), &p.storage)
 	readJSON(filepath.Join(p.data, "granted.json"), &p.granted)
+	if hostPlatform == "android" {
+		var digest string
+		readJSON(filepath.Join(p.data, "android-grant.json"), &digest)
+		p.granted = digest != "" && digest == p.androidGrantDigest()
+	}
 	return p, nil
 }
 
@@ -360,11 +366,22 @@ func (p *Plugin) Granted() bool {
 // choice. The plugin starts over for it: what it can reach depends on it, and
 // taking it back ends the programs it started.
 func (p *Plugin) Grant(on bool) error {
+	if hostPlatform == "android" {
+		digest := ""
+		if on {
+			digest = p.androidGrantDigest()
+		}
+		if err := p.writeJSON("android-grant.json", digest); err != nil {
+			return err
+		}
+	} else if err := p.writeJSON("granted.json", on); err != nil {
+		return err
+	}
 	p.mu.Lock()
 	p.granted = on
 	p.mu.Unlock()
 	p.Close()
-	return p.writeJSON("granted.json", on)
+	return nil
 }
 
 // Close stops the plugin, and the programs it started.
@@ -501,7 +518,7 @@ func (p *Plugin) start() (*vm, error) {
 // how it talks to them. The caller holds p.mu.
 func (p *Plugin) webOptions() webapi.Options {
 	hosts := append([]string(nil), p.manifest.Permissions.Network...)
-	if hostPlatform != "android" && len(p.manifest.Permissions.Process) > 0 && p.granted {
+	if len(p.manifest.Permissions.Process) > 0 && p.granted && (hostPlatform != "android" || p.AndroidPrograms()) {
 		hosts = append(hosts, "127.0.0.1", "localhost")
 	}
 	if len(hosts) == 0 {

@@ -101,7 +101,7 @@ func (a *app) mobileHome(c *ui.Context) {
 		if !held && m.turn == 0 {
 			m.dragX, m.dragY, m.axis = 0, 0, 0
 		}
-		if m.turn != 0 && (c.Preferences().ReduceMotion || c.Now().Sub(m.turnAt) >= 370*time.Millisecond) {
+		if m.turn != 0 && (a.lowOverhead() || c.Preferences().ReduceMotion || c.Now().Sub(m.turnAt) >= 370*time.Millisecond) {
 			if _, qi := a.mobileNeighbor(m.turn); qi >= 0 {
 				a.pl.Jump(qi)
 			}
@@ -124,7 +124,7 @@ func (a *app) mobileHome(c *ui.Context) {
 		} else {
 			offset = pager.AnimateTo("turn", target, mobileGlide)
 		}
-		if !m.greeted && !m.touched && !c.Preferences().ReduceMotion {
+		if !m.greeted && !m.touched && !a.lowOverhead() && !c.Preferences().ReduceMotion {
 			t := c.Now().Sub(m.born).Seconds()
 			if t < 1.8 {
 				c.After(time.Duration((1.8 - t) * float64(time.Second)))
@@ -142,6 +142,9 @@ func (a *app) mobileHome(c *ui.Context) {
 		}
 		pager.Children(func() {
 			for _, dir := range []int{-1, 0, 1} {
+				if dir != 0 && a.lowOverhead() && offset == 0 {
+					continue
+				}
 				tr := a.pl.Current()
 				if dir != 0 {
 					tr, _ = a.mobileNeighbor(dir)
@@ -162,6 +165,9 @@ func (a *app) mobileHome(c *ui.Context) {
 	})
 }
 func (a *app) mobileNight(tr *music.Track) ui.Color {
+	if a.lowOverhead() {
+		return ui.Hex("#1e2a47")
+	}
 	if tr == nil {
 		return ui.Hex("#1e2a47")
 	}
@@ -175,12 +181,14 @@ func (a *app) mobileNight(tr *music.Track) ui.Color {
 func (a *app) mobileTrack(c *ui.Context, tr *music.Track, active bool, w, h float32) {
 	bg := a.mobileNight(tr)
 	box := ui.Box(c).Fill().Background(bg)
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Fill(ui.Rect{X: r.X + r.W*0.44, Y: r.Y - r.H*.09, W: r.W * .8, H: r.W * .8}, white.Alpha(.05), r.W*.4)
-		p.Fill(ui.Rect{X: r.X - r.W*.3, Y: r.Y + r.H - r.W*.65, W: r.W * .98, H: r.W * .98}, white.Alpha(.065), r.W*.49)
-	})
+	if !a.lowOverhead() {
+		box.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + r.W*0.44, Y: r.Y - r.H*.09, W: r.W * .8, H: r.W * .8}, white.Alpha(.05), r.W*.4)
+			p.Fill(ui.Rect{X: r.X - r.W*.3, Y: r.Y + r.H - r.W*.65, W: r.W * .98, H: r.W * .98}, white.Alpha(.065), r.W*.49)
+		})
+	}
 	box.Children(func() {
-		if active && tr != nil && a.settings.backdropIndex() != 0 {
+		if active && tr != nil && !a.lowOverhead() && a.settings.backdropIndex() != 0 {
 			art := a.art.get(sized(tr.Album.ImageURL, 600), true)
 			tint := bg
 			if art != nil && !art.failed {
@@ -201,7 +209,7 @@ func (a *app) mobileTrack(c *ui.Context, tr *music.Track, active bool, w, h floa
 		}
 		bh := max(100, h-52-150)
 		cv := min(w*.56, bh*.38)
-		morph := box.AnimateTo("mode", b2f(a.npPane == paneStage), mobileMorph)
+		morph := box.AnimateTo("mode", b2f(a.effectivePane() == paneStage), mobileMorph)
 		body := ui.Box(c).Absolute().Top(52).Bottom(150).Left(0).Right(0)
 		body.Children(func() {
 			if active && morph < .99 {
@@ -223,7 +231,7 @@ func (a *app) mobileTrack(c *ui.Context, tr *music.Track, active bool, w, h floa
 				cover.Scale(scale, scale)
 			}
 			cover.Children(func() {
-				if a.settings.PlayerStyle != "" && morph < .98 {
+				if !a.lowOverhead() && a.settings.PlayerStyle != "" && morph < .98 {
 					a.retroPlayer(c, a.settings.PlayerStyle, tr, a.art.get(sized(tr.Album.ImageURL, 600), false), coverSize, bg)
 				} else {
 					a.coverSeeded(c, tr.Album.ImageURL, tr.ID, 600, coverSize, lerp(32, 12, morph))
@@ -255,7 +263,9 @@ func (a *app) mobileTrack(c *ui.Context, tr *music.Track, active bool, w, h floa
 }
 func (a *app) mobileLyrics(c *ui.Context, tr *music.Track, w, h float32) {
 	lines, loaded := a.pl.Lyrics()
-	a.commentsFor(tr)
+	if !a.lowOverhead() {
+		a.commentsFor(tr)
+	}
 	pos := a.pl.Position()
 	if cm, next := a.quietComment(tr, lines, loaded, pos); cm != nil {
 		ui.Column(c).Padding(24, 28).Gap(12).Children(func() {
@@ -278,7 +288,13 @@ func (a *app) mobileLyrics(c *ui.Context, tr *music.Track, w, h float32) {
 		return
 	}
 	if a.pl.Playing() {
-		c.After(100 * time.Millisecond)
+		if a.lowOverhead() {
+			if cur+1 < len(lines) {
+				c.After(max(time.Millisecond, lines[cur+1].At-pos))
+			}
+		} else {
+			c.After(100 * time.Millisecond)
+		}
 	}
 	inner := ui.Box(c.Key(tr.Source + tr.ID)).Fill().Clip()
 	inner.Children(func() {
@@ -320,7 +336,7 @@ func (a *app) mobileLyrics(c *ui.Context, tr *music.Track, w, h float32) {
 			}
 			alpha *= min(float32(1), max(float32(0), (y+heights[i])/(h*.22))) * min(float32(1), max(float32(0), (h-y)/(h*.28)))
 			line := ui.ButtonBase(c.Key(i)).Column().AlignItems(ui.Start).Absolute().Left(28).Right(24).Top(y).Height(heights[i]).Padding(7, 0).Gap(2).TextColor(white).Opacity(alpha).Label(l.Text)
-			if d >= 2 {
+			if d >= 2 && !a.lowOverhead() {
 				line.Blur(min(2.6, (d-1)*.6))
 			}
 			line.Children(func() {
@@ -340,7 +356,7 @@ func (a *app) mobileLyrics(c *ui.Context, tr *music.Track, w, h float32) {
 }
 func (a *app) mobileTop(c *ui.Context, root ui.Element) {
 	shown := true
-	if a.npPane == paneStage && a.pl.Playing() {
+	if a.effectivePane() == paneStage && a.pl.Playing() {
 		shown = a.observeImmersiveInput(c, root)
 	}
 	bar := ui.Row(c.Key("mobile-top")).Absolute().Top(0).Left(8).Right(8).Height(52).AlignItems(ui.Center)
@@ -363,13 +379,13 @@ func (a *app) mobileTop(c *ui.Context, root ui.Element) {
 			ui.Text(c, Tf("From “%s”", origin)).FontSize(13).FontWeight(700).SingleLine()
 		})
 		ui.Row(c).Width(92).Justify(ui.End).Children(func() {
-			if a.npPane == paneLyrics && a.can("search") {
+			if a.effectivePane() == paneLyrics && a.can("search") {
 				if iconButton(c.Key("mobile-home-search"), iconSearch, 21, white.Alpha(.78), T("Search")).Size(44, 44).Shrink(0).Clicked() {
 					a.open(route{page: pageSearch})
 					a.history = nil
 				}
 			}
-			if a.npPane == paneStage {
+			if a.effectivePane() == paneStage {
 				if iconButton(c, iconSparkles, 21, white.Alpha(.78), T("Stage Style")).Size(44, 44).Clicked() {
 					a.mobileOpen("stage")
 				}
@@ -382,7 +398,7 @@ func (a *app) mobileTop(c *ui.Context, root ui.Element) {
 }
 func (a *app) mobileProgress(c *ui.Context) {
 	ui.Column(c).Height(40).Children(func() {
-		if a.settings.ProgressWave {
+		if a.settings.ProgressWave || a.lowOverhead() {
 			a.scrubber(c.Key("mobile-progress"), &a.npScrub, white.Alpha(.18), white, 24, true)
 		} else {
 			v := a.pl.Position().Seconds()
@@ -448,7 +464,10 @@ func (a *app) mobileModebar(c *ui.Context) {
 			pane  int
 			label string
 		}{{paneLyrics, T("Lyrics")}, {paneStage, T("Stage")}} {
-			on := a.npPane == mode.pane
+			if a.lowOverhead() && mode.pane == paneStage {
+				continue
+			}
+			on := a.effectivePane() == mode.pane
 			col := white.Alpha(.32)
 			if on {
 				col = white.Alpha(.95)
@@ -478,7 +497,7 @@ func (a *app) mobileModeGlyph(c *ui.Context, pane int, right bool, col ui.Color,
 			return
 		}
 		for i, k := range []float32{.4, .9, .6} {
-			if on && a.pl.Playing() && !c.Preferences().ReduceMotion {
+			if on && a.pl.Playing() && !a.lowOverhead() && !c.Preferences().ReduceMotion {
 				k = .2 + .8*float32((math.Sin(float64(c.Now().UnixMilli())/180+float64(i)*1.4)+1)/2)
 				c.After(32 * time.Millisecond)
 			}
@@ -489,6 +508,9 @@ func (a *app) mobileModeGlyph(c *ui.Context, pane int, right bool, col ui.Color,
 }
 func (a *app) mobileMini(c *ui.Context) {
 	bg := a.mobileNight(a.pl.Current())
+	if a.lowOverhead() && a.pl.Playing() && a.pl.Duration() > 0 {
+		c.After(time.Second)
+	}
 	ui.Row(c.Key("mobile-mini")).Height(54).Shrink(0).Margin(6, 14, 6, 14).Padding(0, 6, 0, 7).Radius(27).Background(bg).TextColor(white).Gap(0).Children(func() {
 		b := ui.ButtonBase(c.Key("mobile-return")).Height(54).Grow(1).MinWidth(0).Gap(11).AlignItems(ui.Center).Label(T("Now Playing"))
 		b.Children(func() {
@@ -496,7 +518,7 @@ func (a *app) mobileMini(c *ui.Context) {
 			if tr := a.pl.Current(); tr != nil {
 				title, artist = tr.Name, tr.ArtistNames()
 				cov := a.coverSeeded(c, tr.Album.ImageURL, tr.ID, 120, 40, 20)
-				if a.pl.Playing() && !c.Preferences().ReduceMotion {
+				if a.pl.Playing() && !a.lowOverhead() && !c.Preferences().ReduceMotion {
 					cov.Rotate(float32(c.Now().UnixMilli()%14000) / 14000 * 360)
 					c.After(50 * time.Millisecond)
 				}

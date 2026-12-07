@@ -86,10 +86,17 @@ func (p *Plugin) installHost(v *vm) error {
 		return err
 	}
 	return rt.SetGlobal("host", map[string]any{
-		"platform": runtime.GOOS,
-		"arch":     runtime.GOARCH,
-		"dir":      p.dir,
-		"dataDir":  p.data,
+		"platform": hostPlatform,
+		"capabilities": moejs.NativeFunc(func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			command := ""
+			if len(args) > 0 {
+				command = moejs.Arg(args, 0).String()
+			}
+			return rt.FromGo(p.capabilities(command))
+		}),
+		"arch":    runtime.GOARCH,
+		"dir":     p.dir,
+		"dataDir": p.data,
 		"storage": map[string]any{
 			"get":    moejs.NativeFunc(p.storageGet(v)),
 			"set":    moejs.NativeFunc(p.storageSet(v)),
@@ -321,10 +328,26 @@ func (p *Plugin) checkWebSignIn(o WebSignIn) error {
 
 // program is what a plugin started.
 type program struct {
-	cmd   *exec.Cmd
-	stdin io.WriteCloser
-	lines chan string // what it wrote, closed when it stops
-	done  chan error
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	stdout  io.ReadCloser
+	lines   chan string // what it wrote, closed when it stops
+	done    chan struct{}
+	stopped chan struct{}
+	once    sync.Once
+	waitErr error
+	readErr error // published by closing lines
+}
+
+func (pr *program) kill() error {
+	var err error
+	pr.once.Do(func() {
+		close(pr.stopped)
+		err = pr.cmd.Process.Kill()
+		pr.stdin.Close()
+		pr.stdout.Close()
+	})
+	return err
 }
 
 func (v *vm) killPrograms() {
@@ -333,7 +356,7 @@ func (v *vm) killPrograms() {
 	v.programs = map[*program]bool{}
 	v.mu.Unlock()
 	for pr := range programs {
-		pr.cmd.Process.Kill()
+		pr.kill()
 	}
 }
 
@@ -343,9 +366,6 @@ func (v *vm) killPrograms() {
 // with the plugin, at the latest.
 func (p *Plugin) spawn(v *vm) native {
 	return func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
-		if hostPlatform == "android" {
-			return moejs.Undefined(), errors.New("external programs are unavailable on Android")
-		}
 		programs := p.manifest.Permissions.Process
 		if len(programs) == 0 {
 			return moejs.Undefined(), errors.New("spawn needs the process permission")
@@ -355,6 +375,7 @@ func (p *Plugin) spawn(v *vm) native {
 		}
 		rt := v.rt
 		command := moejs.Arg(args, 0).String()
+		requested := command
 		var cmdArgs []string
 		if len(args) > 1 {
 			if err := rt.ToGoInto(args[1], &cmdArgs); err != nil {
@@ -367,8 +388,47 @@ func (p *Plugin) spawn(v *vm) native {
 		if !programs.Allows(p.dir, command) {
 			return moejs.Undefined(), fmt.Errorf("%s isn't one of the programs in the plugin's process permission", moejs.Arg(args, 0).String())
 		}
+		libraryDir := ""
+		if hostPlatform == "android" {
+			var err error
+			var prefix []string
+			command, prefix, libraryDir, err = p.androidProgram(requested)
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			cmdArgs = append(prefix, cmdArgs...)
+		}
+		if hostPlatform == "android" && libraryDir != "" && libraryDir != filepath.Dir(command) {
+			// Shared libraries are immutable while loaded; updates replace their files.
+			entries, readErr := os.ReadDir(libraryDir)
+			if readErr != nil {
+				return moejs.Undefined(), readErr
+			}
+			for _, entry := range entries {
+				if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".so") {
+					path := filepath.Join(libraryDir, entry.Name())
+					info, e := entry.Info()
+					if e != nil {
+						return moejs.Undefined(), e
+					}
+					if e = os.Chmod(path, info.Mode().Perm()&^0222); e != nil {
+						return moejs.Undefined(), e
+					}
+				}
+			}
+		}
 		cmd := exec.Command(command, cmdArgs...)
+		// A helper's descendants must not keep stderr copying alive indefinitely
+		// after the direct child has exited.
+		cmd.WaitDelay = 2 * time.Second
 		cmd.Dir = p.dir
+		if hostPlatform == "android" {
+			var err error
+			cmd.Env, err = p.androidProcessEnvironment(command, libraryDir)
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+		}
 		hideConsole(cmd)
 		stderr := &tailWriter{to: logWriter{p.manifest.ID}}
 		cmd.Stderr = stderr
@@ -383,7 +443,7 @@ func (p *Plugin) spawn(v *vm) native {
 		if err := cmd.Start(); err != nil {
 			return moejs.Undefined(), err
 		}
-		pr := &program{cmd: cmd, stdin: stdin, lines: make(chan string, 256), done: make(chan error, 1)}
+		pr := &program{cmd: cmd, stdin: stdin, stdout: stdout, lines: make(chan string, 256), done: make(chan struct{}), stopped: make(chan struct{})}
 		v.mu.Lock()
 		closed := v.closed
 		if !closed {
@@ -391,20 +451,31 @@ func (p *Plugin) spawn(v *vm) native {
 		}
 		v.mu.Unlock()
 		if closed {
-			cmd.Process.Kill()
+			pr.kill()
 		}
 		go func() {
 			sc := bufio.NewScanner(stdout)
 			sc.Buffer(make([]byte, 64*1024), 64*1024*1024)
 			for sc.Scan() {
-				pr.lines <- sc.Text()
+				select {
+				case pr.lines <- sc.Text():
+				case <-pr.stopped:
+				}
+			}
+			if err := sc.Err(); err != nil {
+				select {
+				case <-pr.stopped:
+				default:
+					pr.readErr = fmt.Errorf("program output: %w", err)
+					pr.kill()
+				}
 			}
 			close(pr.lines)
 			err := cmd.Wait()
 			v.mu.Lock()
 			delete(v.programs, pr)
 			v.mu.Unlock()
-			pr.done <- err
+			pr.waitErr = err
 			close(pr.done)
 		}()
 		return rt.FromGo(map[string]any{
@@ -421,7 +492,7 @@ func (p *Plugin) spawn(v *vm) native {
 				return moejs.Undefined(), stdin.Close()
 			}),
 			"kill": moejs.NativeFunc(func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
-				return moejs.Undefined(), cmd.Process.Kill()
+				return moejs.Undefined(), pr.kill()
 			}),
 			// readLine answers its next line of output, or null once it's done.
 			"readLine": moejs.NativeFunc(func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
@@ -430,6 +501,9 @@ func (p *Plugin) spawn(v *vm) native {
 					line, ok := <-pr.lines
 					settle(func(rt *moejs.Runtime) (moejs.Value, error) {
 						if !ok {
+							if pr.readErr != nil {
+								return moejs.Undefined(), pr.readErr
+							}
 							return moejs.Null(), nil
 						}
 						return moejs.String(line), nil
@@ -441,12 +515,15 @@ func (p *Plugin) spawn(v *vm) native {
 			"wait": moejs.NativeFunc(func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
 				promise, settle := v.loop.NewPromise()
 				go func() {
-					err := <-pr.done
+					<-pr.done
+					err := pr.waitErr
 					settle(func(rt *moejs.Runtime) (moejs.Value, error) {
 						code := 0
 						var exit *exec.ExitError
 						if errors.As(err, &exit) {
 							code = exit.ExitCode()
+						} else if err != nil {
+							return moejs.Undefined(), err
 						}
 						return rt.FromGo(code)
 					})

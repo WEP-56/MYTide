@@ -496,7 +496,7 @@ func (a *app) updatePlugin(lib *library) {
 		} else {
 			pending, err = fetchPlugin(o.Repo, pluginsDir())
 		}
-		if err == nil && asksForMore(had, pending.Manifest.Permissions) {
+		if err == nil && (asksForMore(had, pending.Manifest.Permissions) || p.AndroidProgramsChanged(pending.Manifest)) {
 			a.post(func() {
 				delete(in.updating, id)
 				a.cancelInstall()

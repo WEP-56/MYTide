@@ -7,7 +7,7 @@ import "github.com/egoist/mygo/ui"
 // The drawer's body is supplied by the selected source; only app utilities
 // (search, source switcher, account, plugins, settings) stay in the shell.
 func (a *app) mobileNavigation(c *ui.Context) {
-	progress := mobileOverlayProgress(c, &a.mobile.navMotion, a.mobileNav)
+	progress := a.mobileOverlayProgress(c, &a.mobile.navMotion, a.mobileNav)
 	if !a.mobileNav && progress <= 0 {
 		return
 	}

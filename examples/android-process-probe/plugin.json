@@ -1,0 +1,11 @@
+{
+  "id": "android-process-probe",
+  "name": "Android Process Probe",
+  "version": "0.1.0",
+  "main": "index.js",
+  "permissions": {"process": ["bin/echo"]},
+  "android": {
+    "version": 1,
+    "supported": true
+  }
+}

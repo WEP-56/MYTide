@@ -442,34 +442,44 @@ func (a *app) compactWords(tr *music.Track) string {
 	return tr.Name + " · " + strings.Join(names, ", ")
 }
 
-// words draws compactWords in the room between the cover and the levels,
-// sliding leftwards from the right when they are wider than that room. A
-// new song, or the next line, starts the slide again.
+// words draws compactWords in the room between the cover and the levels.
+// A new song, and every new line, comes in from the right and settles left;
+// what is still wider than that room goes on sliding to its end, then comes
+// in again.
 func (n *notch) words(c *ui.Context, tr *music.Track) {
-	const size, speed, pause float32 = 12.5, 40, 0.6 // points, points a second, seconds held
+	const size, speed, enter, pause float32 = 12.5, 40, 0.22, 0.8 // points, points a second, seconds
 	text := n.a.compactWords(tr)
-	now := time.Now()
-	if n.wordsText != text {
+	now := c.Now()
+	if n.wordsText != text || n.wordsSince.IsZero() {
 		n.wordsText, n.wordsSince = text, now
 	}
-	box := ui.Box(c).Grow(1).MinWidth(0).Height(n.h0).MarginX(8).Clip()
+	box := ui.Box(c).Grow(1).MinWidth(0).Height(size * 1.45).MarginX(8).Clip()
 	box.Children(func() {
 		room := box.Bounds().W
 		wide, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 500})
 		var off float32
-		if room > 0 && wide > room {
-			// Held at the start long enough to be read from the beginning,
-			// then leftwards to its end; gone, it comes back to the start.
-			moved := (float32(now.Sub(n.wordsSince).Seconds()) - pause) * speed
-			span := wide - room + 12
-			if moved < 0 {
-				moved = 0
+		if room > 0 {
+			at := float32(now.Sub(n.wordsSince).Seconds())
+			switch {
+			case at < enter:
+				// In from the right, slowing as it lands.
+				k := 1 - at/enter
+				off = room * k * k
+				c.AnimationFrame()
+			case wide > room:
+				moved := (at - enter - pause) * speed
+				span := wide - room + 12
+				if moved > span {
+					n.wordsSince, moved = now, 0
+				}
+				off = -moved
+				c.AnimationFrame()
+			default:
+				// Nothing moves: look again soon, so the next line starts
+				// with the singing rather than with the next frame the
+				// player happens to draw.
+				c.After(120 * time.Millisecond)
 			}
-			if moved > span {
-				n.wordsSince, moved = now, 0
-			}
-			off = -moved
-			c.AnimationFrame()
 		}
 		label := ui.Text(c, text).FontSize(size).FontWeight(500).SingleLine().TextColor(white.Alpha(0.86))
 		if wide > room && room > 0 {

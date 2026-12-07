@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 )
@@ -434,27 +435,39 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 }
 
 // compactWords is what the notch says beside the housing while a song plays:
-// the line being sung when the listener asked for the words here, and the
-// song and its singers until then, as a player bar would say them.
+// the line being sung once it is sung, and until then the song, its singers
+// and who wrote it, as a player bar would say them. A credit line, as 作词,
+// is never taken for a line to sing.
 func (a *app) compactWords(tr *music.Track) string {
 	if a.lyricSurface().notch() {
 		if l, ok := a.currentLyric(); ok {
-			if text := strings.TrimSpace(l.Text); text != "" {
+			if text := strings.TrimSpace(l.Text); text != "" && !lyrics.IsCredit(text) {
 				return text
 			}
 		}
 	}
-	names := make([]string, 0, len(tr.Artists))
-	for _, ar := range tr.Artists {
-		names = append(names, ar.Name)
+	parts := make([]string, 0, 4)
+	if name := strings.TrimSpace(tr.Name); name != "" {
+		parts = append(parts, name)
 	}
-	switch {
-	case len(names) == 0:
-		return tr.Name
-	case tr.Name == "":
-		return strings.Join(names, ", ")
+	if names := strings.TrimSpace(tr.ArtistNames()); names != "" {
+		parts = append(parts, names)
 	}
-	return tr.Name + " · " + strings.Join(names, ", ")
+	// Who wrote it, from the credits the lyrics carry, the first two.
+	credited := 0
+	if lines, ok := a.pl.Lyrics(); ok {
+		for _, l := range lines {
+			credit := strings.TrimSpace(l.Text)
+			if credit == "" || !lyrics.IsCredit(credit) {
+				continue
+			}
+			parts = append(parts, credit)
+			if credited++; credited == 2 {
+				break
+			}
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // words draws compactWords in the room between the cover and the levels:

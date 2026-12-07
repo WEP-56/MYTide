@@ -236,7 +236,7 @@ func (d *desktopLyrics) savePlace() {
 // hides it when either goes. It says whether the bar shows now.
 func (d *desktopLyrics) sync() bool {
 	lines, ok := d.a.pl.Lyrics()
-	want := !d.closed && !d.a.quitting && d.a.settings.DesktopLyrics && d.a.pl.Current() != nil && ok && len(lines) > 0
+	want := !d.closed && !d.a.quitting && d.a.settings.DesktopLyrics && d.a.lyricSurface().desktop() && d.a.pl.Current() != nil && ok && len(lines) > 0
 	if want == d.shown {
 		return want
 	}

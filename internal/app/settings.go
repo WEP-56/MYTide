@@ -55,6 +55,10 @@ type settings struct {
 	DesktopLyricsY        int     `json:"desktopLyricsY,omitempty"`
 	DesktopLyricsW        int     `json:"desktopLyricsW,omitempty"`
 	DesktopLyricsH        int     `json:"desktopLyricsH,omitempty"`
+	// LyricSurface is where those words show: "desktop" for the bar,
+	// "notch" for the quick player around the notch, "both" for the two.
+	// Empty, as settings saved before the choice show, is the bar.
+	LyricSurface string `json:"lyricSurface,omitempty"`
 	// NotchActivity shows the cover and the music's levels beside the
 	// notch while music plays, which hides the menu bar there.
 	NotchActivity bool `json:"notchActivity"`

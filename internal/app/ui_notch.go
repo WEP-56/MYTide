@@ -2,6 +2,7 @@ package app
 
 import (
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -225,6 +226,11 @@ func (n *notch) target() (w, h float32) {
 	case n.open && tr == nil:
 		return notchIdleW, n.h0 + 72
 	case n.open:
+		// Room for the words, where they show here, rather than growing
+		// and shrinking as the lyrics come and go.
+		if n.a.lyricSurface().notch() {
+			return notchOpenW, n.h0 + 178 + 26
+		}
 		return notchOpenW, n.h0 + 178
 	case n.hello && tr != nil:
 		return notchHelloW, n.h0 + 58
@@ -471,6 +477,13 @@ func (n *notch) expanded(c *ui.Context, tr *music.Track, open, left float32) {
 			a.scrubber(c.Key("notch-scrub"), &n.scrub, white.Alpha(0.18), white.Alpha(0.9), 14, false).Grow(1)
 			ui.Text(c, "-"+clock(pl.Duration()-pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(white.Alpha(0.5)).Width(34).TextAlign(ui.End)
 		})
+		// The line being sung, where the listener asked the words to show
+		// here: one line, cut where the notch is not wide enough for it.
+		if a.lyricSurface().notch() {
+			if l, ok := a.currentLyric(); ok && strings.TrimSpace(l.Text) != "" {
+				ui.Text(c, l.Text).FontSize(13).TextColor(white.Alpha(0.86)).SingleLine()
+			}
+		}
 		ui.Box(c).Margin(-6, 0, 0, 0).Children(func() {
 			a.transport(c, white, white.Alpha(0.4), a.pal.accent, 20)
 		})

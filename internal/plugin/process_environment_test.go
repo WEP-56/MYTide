@@ -9,11 +9,13 @@ import (
 
 // SDK helpers need plugin-owned scratch and an ordered dependency path; inherited environment survives.
 func TestAndroidNativeEnvironment(t *testing.T) {
-	t.Setenv("MYTIDE_ENV_TEST", "preserved")
-	t.Setenv("TMPDIR", "/unusable-desktop-tmp")
+	// Unix TempDir honors TMPDIR. Create the fixture before deliberately
+	// poisoning the inherited scratch path that the helper must override.
 	p := &Plugin{dir: filepath.Join(t.TempDir(), "plugin"), data: filepath.Join(t.TempDir(), "data")}
 	bin := filepath.Join(t.TempDir(), "runner.so")
 	libs := filepath.Join(p.dir, "native")
+	t.Setenv("MYTIDE_ENV_TEST", "preserved")
+	t.Setenv("TMPDIR", "/unusable-desktop-tmp")
 	values, err := p.androidProcessEnvironment(bin, libs)
 	if err != nil {
 		t.Fatal(err)

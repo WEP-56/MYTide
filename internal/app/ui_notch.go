@@ -442,12 +442,12 @@ func (a *app) compactWords(tr *music.Track) string {
 	return tr.Name + " · " + strings.Join(names, ", ")
 }
 
-// words draws compactWords in the room between the cover and the levels.
-// A new song and every new line fade in where they are; what does not fit
-// that room slides left afterwards, slowly, and stops at its end instead of
-// looping, which would pull the eye away from what is sung.
+// words draws compactWords in the room between the cover and the levels:
+// centred while they fit, and from the left once they do not, where they
+// then slide to their end. A new song and every new line fade in slowly
+// enough not to pull the eye, and nothing else moves.
 func (n *notch) words(c *ui.Context, tr *music.Track) {
-	const size, speed, fade, hold float32 = 12.5, 26, 0.18, 0.9 // points, points a second, seconds
+	const size, speed, fade, hold float32 = 12.5, 26, 0.5, 0.9 // points, points a second, seconds
 	text := n.a.compactWords(tr)
 	now := c.Now()
 	if n.wordsText != text || n.wordsSince.IsZero() {
@@ -458,20 +458,27 @@ func (n *notch) words(c *ui.Context, tr *music.Track) {
 		room := box.Bounds().W
 		wide, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 500})
 		at := float32(now.Sub(n.wordsSince).Seconds())
-		shown := min(1, at/fade)
+		k := min(1, at/fade)
+		shown := k * k * (3 - 2*k) // ease both ends: no pop at either
+		fits := room > 0 && wide <= room
 		var off float32
 		switch {
-		case room > 0 && wide > room && at > fade+hold:
+		case k < 1:
+			c.AnimationFrame() // the fade itself needs the frames
+		case !fits && room > 0 && at > fade+hold:
 			moved := min((at-fade-hold)*speed, wide-room+6)
 			off = -moved
 			c.AnimationFrame()
 		default:
-			// Held still: look again soon, so the next line starts with
-			// the singing rather than with the next frame drawn.
+			// Still: look again soon, so the next line starts with the
+			// singing rather than with the next frame drawn.
 			c.After(120 * time.Millisecond)
 		}
 		label := ui.Text(c, text).FontSize(size).FontWeight(500).SingleLine().TextColor(white.Alpha(0.86))
-		if room > 0 && wide > room {
+		switch {
+		case fits:
+			label.Width(room).TextAlign(ui.Center)
+		case room > 0:
 			// Its own width, or it would be cut to the room's and never
 			// scroll past it.
 			label.Width(wide + 2)

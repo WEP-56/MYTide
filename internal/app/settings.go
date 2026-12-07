@@ -32,7 +32,8 @@ type settings struct {
 	PluginUpdates  map[string]string `json:"pluginUpdates,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
-	Notch bool `json:"notch"`
+	Notch  bool           `json:"notch"`
+	Island islandSettings `json:"island"`
 	// DesktopLyrics shows a bar of the song's lyrics over the taskbar: the
 	// listener turns it on. The rest say how that bar looks and where it
 	// sits, their zero values keeping it as it began: floating above the
@@ -117,7 +118,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048, ArtworkCacheMB: 512}
+	return settings{Island: defaultIslandSettings(), Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048, ArtworkCacheMB: 512}
 }
 
 func settingsPath() (string, error) {

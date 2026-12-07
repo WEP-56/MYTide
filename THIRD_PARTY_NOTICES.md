@@ -74,6 +74,11 @@ SOFTWARE.
 
 ## Other dependencies
 
+The Windows Music Island's media layout and interaction defaults were informed
+by [Wacisland](https://github.com/GEORGEWWWU/Wacisland), copyright 2026 Ryenryen,
+published under MIT. MYTide implements its window, input and rendering behavior
+in Go / MyGo; Wacisland is not a runtime dependency.
+
 The direct and transitive dependency versions are recorded in [go.mod](go.mod)
 and [go.sum](go.sum). Their original license and copyright notices remain in the
 corresponding module sources. Optional speech recognition components are

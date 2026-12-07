@@ -34,6 +34,9 @@ func (a *app) openPlugins() {
 
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
+	if a.island != nil {
+		a.island.apply()
+	}
 	a.syncDesktopLyrics()
 	a.applyLowOverhead()
 	if a.win != nil {
@@ -191,6 +194,14 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	}
 
 	add("general", T("General"), iconSettings, func(row settingsRow, block settingsBlock) {
+		if runtime.GOOS == "windows" {
+			row(T("Start with Windows"), T("Start in the system tray after signing in. Move the app first, then enable this setting."), func() {
+				enabled := a.startup.enabled
+				if ui.Switch(c.Key("start-with-windows"), &enabled).Label(T("Start with Windows")).Disabled(a.startup.write == nil).Changed() {
+					a.setStartup(enabled)
+				}
+			})
+		}
 		row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
 			if ui.Switch(c.Key("low-overhead"), &s.LowOverhead).Label(T("Low overhead mode")).Changed() {
 				a.changed()
@@ -250,6 +261,11 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		}
 	})
 
+	if runtime.GOOS == "windows" {
+		add("music-island", T("Music Island"), iconLaptop, func(row settingsRow, block settingsBlock) {
+			a.musicIslandSettings(c, row)
+		})
+	}
 	// Only on macOS, the one with a notch player.
 	if a.notch != nil {
 		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {

@@ -64,6 +64,8 @@ type app struct {
 	pluginInventory *davsync.Inventory
 	win             *mygo.Window
 	notch           *notch
+	island          *musicIsland
+	startup         startupControl
 	tray            *mygo.Tray // the icon in the menu bar or notification area, while it shows
 	art             *artCache
 	imageCache      *music.ImageCache
@@ -217,6 +219,9 @@ func (a *app) post(fn func()) {
 }
 
 func (a *app) redraw() {
+	if a.island != nil && a.island.win != nil {
+		a.island.win.Invalidate()
+	}
 	if a.dlyr != nil && a.dlyr.sync() && a.dlyr.win != nil {
 		a.dlyr.win.Invalidate()
 	}
@@ -375,6 +380,7 @@ func Run() error {
 	// MYTide has no release feed yet; never update from the upstream product.
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		a.initStartup()
 		if err := a.settings.applyProxy(); err != nil {
 			a.toast = T("Saved proxy settings are invalid. Fix them in Settings and restart.")
 		}
@@ -408,6 +414,7 @@ func Run() error {
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
 		a.win = mygo.NewWindow(mygo.WindowOptions{
+			Hidden:        runtime.GOOS == "windows" && mygo.App.WasOpenedAtLogin(),
 			Title:         mygo.App.Name(),
 			Width:         1280,
 			Height:        860,
@@ -448,6 +455,9 @@ func Run() error {
 		if runtime.GOOS == "darwin" {
 			a.notch = newNotch(a)
 		}
+		if runtime.GOOS == "windows" {
+			a.island = newMusicIsland(a)
+		}
 		// From the menu bar alone, the Dock icon shows while the window
 		// does.
 		a.syncDock()
@@ -460,6 +470,9 @@ func Run() error {
 		// Shown or switched to a while after, it shows what's new.
 		a.win.OnFocus(a.freshenHome)
 		a.applyTray()
+		if runtime.GOOS == "windows" && a.tray == nil {
+			a.win.Show()
+		}
 		for _, link := range a.links {
 			a.openLink(link)
 		}

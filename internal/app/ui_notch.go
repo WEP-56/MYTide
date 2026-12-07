@@ -39,6 +39,9 @@ type notch struct {
 
 	bars  barState
 	scrub scrubState
+
+	wordsText  string    // what the notch says beside the housing
+	wordsSince time.Time // when it began to say it: the slide starts over
 }
 
 const (
@@ -238,9 +241,9 @@ func (n *notch) target() (w, h float32) {
 		// Over a menu bar without a notch, it would hide the menus and
 		// icons there: nothing shows until the pointer asks for it.
 		return 0, 0
-	case tr != nil && s.NotchActivity && s.Notch:
-		// Wings just wide enough for the cover and the levels, so they
-		// hide no more of the menu bar than they must.
+	case tr != nil && s.Notch && (s.NotchActivity || n.a.lyricSurface().notch()):
+		// Wings just wide enough for the cover, the words and the levels,
+		// so they hide no more of the menu bar than they must.
 		return n.w0 + 2*max(0, n.h0-12) + 20, n.h0
 	default:
 		return n.w0, n.h0
@@ -384,7 +387,7 @@ func (n *notch) view(c *ui.Context) {
 				n.idle(c, open, (w-notchIdleW)/2)
 				return
 			}
-			if a.settings.NotchActivity || !a.settings.Notch {
+			if a.settings.NotchActivity || !a.settings.Notch || a.lyricSurface().notch() {
 				n.compact(c, tr, 1-open)
 			}
 			n.helloRow(c, hello*(1-open), (w-notchHelloW)/2)
@@ -410,8 +413,71 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 			cov.Background(white.Alpha(0.12))
 		}
 		cov.Children(func() { artImage(c, bitmap(art), s*0.28, in) })
-		ui.Spacer(c)
+		n.words(c, tr)
 		n.levels(c, tr, 16, s*0.7, 4)
+	})
+}
+
+// compactWords is what the notch says beside the housing while a song plays:
+// the line being sung when the listener asked for the words here, and the
+// song and its singers until then, as a player bar would say them.
+func (a *app) compactWords(tr *music.Track) string {
+	if a.lyricSurface().notch() {
+		if l, ok := a.currentLyric(); ok {
+			if text := strings.TrimSpace(l.Text); text != "" {
+				return text
+			}
+		}
+	}
+	names := make([]string, 0, len(tr.Artists))
+	for _, ar := range tr.Artists {
+		names = append(names, ar.Name)
+	}
+	switch {
+	case len(names) == 0:
+		return tr.Name
+	case tr.Name == "":
+		return strings.Join(names, ", ")
+	}
+	return tr.Name + " · " + strings.Join(names, ", ")
+}
+
+// words draws compactWords in the room between the cover and the levels,
+// sliding leftwards from the right when they are wider than that room. A
+// new song, or the next line, starts the slide again.
+func (n *notch) words(c *ui.Context, tr *music.Track) {
+	const size, speed, pause float32 = 12.5, 40, 0.6 // points, points a second, seconds held
+	text := n.a.compactWords(tr)
+	now := time.Now()
+	if n.wordsText != text {
+		n.wordsText, n.wordsSince = text, now
+	}
+	box := ui.Box(c).Grow(1).MinWidth(0).Height(n.h0).MarginX(8).Clip()
+	box.Children(func() {
+		room := box.Bounds().W
+		wide, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 500})
+		var off float32
+		if room > 0 && wide > room {
+			// Held at the start long enough to be read from the beginning,
+			// then leftwards to its end; gone, it comes back to the start.
+			moved := (float32(now.Sub(n.wordsSince).Seconds()) - pause) * speed
+			span := wide - room + 12
+			if moved < 0 {
+				moved = 0
+			}
+			if moved > span {
+				n.wordsSince, moved = now, 0
+			}
+			off = -moved
+			c.AnimationFrame()
+		}
+		label := ui.Text(c, text).FontSize(size).FontWeight(500).SingleLine().TextColor(white.Alpha(0.86))
+		if wide > room && room > 0 {
+			// Its own width, or it would be cut to the room's and never
+			// scroll past it.
+			label.Width(wide + 2)
+		}
+		label.Translate(off, 0)
 	})
 }
 

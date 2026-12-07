@@ -42,3 +42,30 @@ func TestNotchShowsTheLyricsOnlyWhereAsked(t *testing.T) {
 		}
 	}
 }
+
+// The notch says the song and its singers until the words start, then the
+// line being sung.
+func TestCompactWordsSayTheLineOnceItIsSung(t *testing.T) {
+	a := newTestApp()
+	tr := &music.Track{ID: "9", Name: "Song", Duration: 20000,
+		Artists: []music.Artist{{Name: "One"}, {Name: "Two"}}}
+	a.pl.Cue([]music.Track{*tr})
+
+	a.settings.LyricSurface = "desktop"
+	a.pl.SetLyrics(twoLines())
+	a.pl.Hold(5 * time.Second)
+	if got := a.compactWords(tr); got != "Song · One, Two" {
+		t.Fatalf("desktop surface says %q", got)
+	}
+
+	a.settings.LyricSurface = "notch"
+	if got := a.compactWords(tr); got != "second line" {
+		t.Fatalf("singing says %q", got)
+	}
+
+	a.pl.SetLyrics(nil)
+	a.pl.Hold(0)
+	if got := a.compactWords(tr); got != "Song · One, Two" {
+		t.Fatalf("without lyrics says %q", got)
+	}
+}

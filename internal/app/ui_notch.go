@@ -22,6 +22,7 @@ type notch struct {
 	win *mygo.Window
 
 	w0, h0     float32 // the housing's size
+	barH       float32 // the menu bar's height: what the rest state is as tall as
 	real       bool    // the display has one: else the notch hides until wanted
 	winW, winH float32
 	screenX    float32 // the window's left on the screen
@@ -119,6 +120,20 @@ func (n *notch) measure() {
 	} else if h := menuBarHeight(); h > 0 {
 		// A notch of its own, as high as the menu bar it hangs over.
 		n.h0 = float32(h)
+	}
+	// The bar it rests as tall as: the menu bar, never the housing, which
+	// is deeper than the strip the icons sit in. Where the AppKit answer is
+	// not at hand, the display says it: the work area starts under the bar.
+	n.barH = n.h0
+	switch {
+	case menuBarHeight() > 0:
+		n.barH = float32(menuBarHeight())
+	default:
+		if d := mygo.Screen.PrimaryDisplay(); d.Bounds.Height > 0 {
+			if top := float32(d.WorkArea.Y - d.Bounds.Y); top > 0 && top < 60 {
+				n.barH = top
+			}
+		}
 	}
 	if n.win != nil {
 		n.win.Invalidate()
@@ -244,9 +259,9 @@ func (n *notch) target() (w, h float32) {
 	case tr != nil && s.Notch && (s.NotchActivity || n.a.lyricSurface().notch()):
 		// Wings just wide enough for the cover, the words and the levels,
 		// so they hide no more of the menu bar than they must.
-		return n.w0 + 2*max(0, n.h0-12) + 20, n.h0
+		return n.w0 + 2*max(0, n.barH-12) + 20, n.barH
 	default:
-		return n.w0, n.h0
+		return n.w0, n.barH
 	}
 }
 
@@ -405,8 +420,8 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 		return
 	}
 	art := n.a.art.get(sized(tr.Album.ImageURL, 96), false)
-	s := n.h0 - 12
-	ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(n.h0).PaddingX(7).AlignItems(ui.Center).Opacity(shown).Children(func() {
+	s := max(12, n.barH-8)
+	ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(n.barH).PaddingX(7).AlignItems(ui.Center).Opacity(shown).Children(func() {
 		cov := ui.Box(c).Size(s, s).Radius(s * 0.28)
 		in := artIn(cov, bitmap(art))
 		if in < 1 {

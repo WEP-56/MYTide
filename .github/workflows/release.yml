@@ -182,7 +182,16 @@ jobs:
       - name: Build and verify APK
         shell: bash
         run: |
-          go tool mygo build -platform "android/$RELEASE_ARCH"
+          for attempt in 1 2 3; do
+            if go tool mygo build -platform "android/$RELEASE_ARCH" 2>&1 | tee "$RUNNER_TEMP/android-build.log"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/android-build.log"; then
+              exit 1
+            fi
+            echo "Dependency server rate limited the build; retrying after $((attempt * 20)) seconds."
+            sleep "$((attempt * 20))"
+          done
           mkdir -p release
           apk="build/android/mytide-$RELEASE_VERSION.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"

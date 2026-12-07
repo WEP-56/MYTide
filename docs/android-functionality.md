@@ -1,6 +1,6 @@
 # Android 平台支持
 
-MYTide Android 最低要求 Android 9 / API 28。本文描述当前源码的平台能力；下载包支持情况以对应 Release 为准，旧版 v0.4.1 不包含新增的原生 helper 扩展。
+MYTide Android 最低要求 Android 9 / API 28。v0.4.1 发布包包含原生 helper 扩展；插件应使用 `host.capabilities` 探测宿主能力。
 
 ## 构建与安装
 

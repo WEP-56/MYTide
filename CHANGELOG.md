@@ -1,6 +1,12 @@
 # MYTide changes
 
-## 0.4.1 — Android plugin compatibility and shared settings
+## 0.4.1 — Windows music island and Android plugin helpers
+
+- Add the Windows music island with attached or floating layouts, single-line lyrics, playback controls, solid color themes and explicit click-through behavior.
+- Add optional Windows start at login, launching into the tray and respecting the system startup setting.
+- Add Android shared-library plugin helpers, capability discovery, scoped permissions and helper packaging support.
+- Bring low overhead mode to Android while preserving lyrics, playback controls and appearance preferences.
+- Retry Android release builds up to three times when dependency servers return HTTP 429.
 
 - Allow plugins with optional process permissions on Android; deny external program execution when requested instead of rejecting the whole plugin.
 - Apply the same compatibility rule to community listings, installation, loading and WebDAV restoration.

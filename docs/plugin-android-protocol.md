@@ -4,7 +4,7 @@
 
 本协议在 mygo-music 0.1.26 的数据源协议上增加 Android 支持声明、能力查询和原生 helper 运行方式，保留原导出、数据模型与权限语义。不实现其他分支的 background、discovery、host.nowPlaying 等扩展。
 
-本文对应当前源码；旧版 v0.4.1 APK 不含本扩展。`minAppVersion` 仍指上游协议版本，使用 `host.capabilities` 探测扩展支持。
+v0.4.1 发布包包含本扩展。`minAppVersion` 仍指上游协议版本，使用 `host.capabilities` 探测扩展支持。
 
 ## 支持声明
 

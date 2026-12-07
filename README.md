@@ -176,7 +176,7 @@ go vet ./...
 
 插件开发从 [开发指南](docs/plugins.md) 开始，包含 manifest、JS 接口、安装发布与真实基准插件。原生 helper 可随插件 ZIP 发布，Android 接入见 [协议参考](docs/plugin-android-protocol.md) 与 [C/C++/Go 构建指南](docs/android-helper-integration.md)。
 
-当前插件最低版本检查使用继承的 mygo-music **0.1.26** 协议基线，与 MYTide 自身版本独立。Android helper 扩展需要含该能力的宿主构建，旧版 v0.4.1 APK 不包含此扩展；已验证范围见开发指南。
+当前插件最低版本检查使用继承的 mygo-music **0.1.26** 协议基线，与 MYTide 自身版本独立。v0.4.1 发布包包含 Android helper 扩展，插件应使用 `host.capabilities` 探测能力；已验证范围见开发指南。
 
 欢迎通过 Issue 反馈问题、讨论设计，或提交 Pull Request。开发约定与验证方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 

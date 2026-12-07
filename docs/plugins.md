@@ -7,7 +7,7 @@ MYTide 兼容 mygo-music 0.1.26 的音乐数据源协议，并提供可选的 An
 - [完整 JS 示例](../examples/demo-plugin/)：歌曲、歌单、账号、播客、电台、评论和自定义页面。
 - [原生 helper 示例](../examples/android-process-probe/)：进程通信、Go 环境和原生 SDK 依赖。
 
-本文描述当前源码能力。Android 原生 helper 扩展不包含在旧版 v0.4.1 发布包中；开发和验收应使用含该扩展的宿主构建，并记录宿主提交号。插件的 `minAppVersion` 表示上游协议版本，不是 MYTide 产品版本；不能填写 MYTide 版本来判断 Android 扩展是否存在。
+v0.4.1 发布包包含 Android 原生 helper 扩展；开发和验收应记录宿主提交号，并使用 `host.capabilities` 探测支持情况。插件的 `minAppVersion` 表示上游协议版本，不是 MYTide 产品版本；不能填写 MYTide 版本来判断 Android 扩展是否存在。
 
 ## 创建插件
 

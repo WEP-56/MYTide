@@ -7,7 +7,7 @@
 ## 前提
 
 - helper 及所有原生依赖能构建为 Android 目标；只有 Windows DLL、macOS dylib 或不可移植桌面组件的项目需要先替换/移植依赖。
-- 使用含 Android v1 扩展的 MYTide 构建；旧版 v0.4.1 发布包不含该能力。
+- 使用含 Android v1 扩展的 MYTide 构建；v0.4.1 发布包已包含该能力，插件仍应进行能力探测。
 - 本仓库构建脚本面向 Windows/PowerShell，默认使用 Android NDK 28.2.13676358，可用 `-NDK` 指定目录。
 - Go helper 使用 **Go 1.27.3**，脚本对其他版本明确报错；C/C++ helper 不需要 Go 环境适配。
 

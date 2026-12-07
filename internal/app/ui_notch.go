@@ -474,7 +474,9 @@ func (n *notch) words(c *ui.Context, tr *music.Track) {
 		wide, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 500})
 		at := float32(now.Sub(n.wordsSince).Seconds())
 		k := min(1, at/fade)
-		shown := k * k * (3 - 2*k) // ease both ends: no pop at either
+		// Ease out: most of the light arrives in the first third of the
+		// fade, so a line is readable as it starts, not after it.
+		shown := 1 - (1-k)*(1-k)*(1-k)
 		fits := room > 0 && wide <= room
 		var off float32
 		switch {

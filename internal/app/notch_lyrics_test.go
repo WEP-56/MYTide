@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
 
@@ -68,29 +67,5 @@ func TestCompactWordsSayTheLineOnceItIsSung(t *testing.T) {
 	a.pl.Hold(0)
 	if got := a.compactWords(tr); got != "Song · One, Two" {
 		t.Fatalf("without lyrics says %q", got)
-	}
-}
-
-// Until the song is sung the notch names it, its singers and its writers;
-// a credit line is never mistaken for a line to sing.
-func TestCompactWordsSayTheCreditsFirst(t *testing.T) {
-	a := newTestApp()
-	tr := &music.Track{ID: "9", Name: "七里香", Duration: 20000,
-		Artists: []music.Artist{{Name: "周杰伦"}}}
-	a.pl.Cue([]music.Track{*tr})
-	a.settings.LyricSurface = "notch"
-	a.pl.SetLyrics([]lyrics.Line{
-		{At: 0, End: 2 * time.Second, Text: "作词 : 方文山"},
-		{At: 0, End: 2 * time.Second, Text: "作曲 : 周杰伦"},
-		{At: 2 * time.Second, End: 40 * time.Second, Text: "窗外的麻雀"},
-	})
-	a.pl.Hold(0)
-	want := "七里香 · 周杰伦 · 作词 : 方文山 · 作曲 : 周杰伦"
-	if got := a.compactWords(tr); got != want {
-		t.Fatalf("before the first line says %q", got)
-	}
-	a.pl.Hold(3 * time.Second)
-	if got := a.compactWords(tr); got != "窗外的麻雀" {
-		t.Fatalf("singing says %q", got)
 	}
 }

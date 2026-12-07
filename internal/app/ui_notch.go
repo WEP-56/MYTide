@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 )
@@ -42,8 +41,7 @@ type notch struct {
 	scrub scrubState
 
 	wordsText  string    // what the notch says beside the housing
-	wordsPrev  string    // what it said before, still fading out
-	wordsSince time.Time // when it began to say it: the fade starts over
+	wordsSince time.Time // when it began to say it: the slide starts over
 }
 
 const (
@@ -421,89 +419,66 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 }
 
 // compactWords is what the notch says beside the housing while a song plays:
-// the line being sung once it is sung, and until then the song, its singers
-// and who wrote it, as a player bar would say them.
+// the line being sung when the listener asked for the words here, and the
+// song and its singers until then, as a player bar would say them.
 func (a *app) compactWords(tr *music.Track) string {
 	if a.lyricSurface().notch() {
 		if l, ok := a.currentLyric(); ok {
-			if text := strings.TrimSpace(l.Text); text != "" && !lyrics.IsCredit(text) {
+			if text := strings.TrimSpace(l.Text); text != "" {
 				return text
 			}
 		}
 	}
-	parts := make([]string, 0, 4)
-	if name := strings.TrimSpace(tr.Name); name != "" {
-		parts = append(parts, name)
+	names := make([]string, 0, len(tr.Artists))
+	for _, ar := range tr.Artists {
+		names = append(names, ar.Name)
 	}
-	if names := strings.TrimSpace(tr.ArtistNames()); names != "" {
-		parts = append(parts, names)
+	switch {
+	case len(names) == 0:
+		return tr.Name
+	case tr.Name == "":
+		return strings.Join(names, ", ")
 	}
-	// Who wrote it, from the credits the lyrics give, the first two.
-	credited := 0
-	if lines, ok := a.pl.Lyrics(); ok {
-		for _, l := range lines {
-			credit := strings.TrimSpace(l.Text)
-			if credit == "" || !lyrics.IsCredit(credit) {
-				continue
-			}
-			parts = append(parts, credit)
-			if credited++; credited == 2 {
-				break
-			}
-		}
-	}
-	return strings.Join(parts, " · ")
+	return tr.Name + " · " + strings.Join(names, ", ")
 }
 
 // words draws compactWords in the room between the cover and the levels:
-// centred while they fit, from the left once they do not, where they then
-// slide to their end. A new song or line fades the last one out and itself
-// in, slowly, so nothing ever changes in one frame.
+// centred while they fit, and from the left once they do not, where they
+// then slide to their end. A new song and every new line fade in slowly
+// enough not to pull the eye, and nothing else moves.
 func (n *notch) words(c *ui.Context, tr *music.Track) {
-	const size, speed, fade, hold, leave = 12.5, 26, 0.7, 0.9, 0.16 // points, a second, seconds
+	const size, speed, fade, hold float32 = 12.5, 26, 0.5, 0.9 // points, points a second, seconds
 	text := n.a.compactWords(tr)
 	now := c.Now()
-	if n.wordsText != text {
-		n.wordsPrev, n.wordsText = n.wordsText, text
-		n.wordsSince = now
-	} else if n.wordsSince.IsZero() {
-		n.wordsSince = now
+	if n.wordsText != text || n.wordsSince.IsZero() {
+		n.wordsText, n.wordsSince = text, now
 	}
 	box := ui.Box(c).Grow(1).MinWidth(0).Height(size * 1.45).MarginX(8).Clip()
 	box.Children(func() {
 		room := box.Bounds().W
+		wide, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 500})
 		at := float32(now.Sub(n.wordsSince).Seconds())
-		var value string
-		var alpha float32
-		switch {
-		case n.wordsPrev != "" && at < leave:
-			value, alpha = n.wordsPrev, 1-at/leave
-		default:
-			value = text
-			k := min(1, max(0, (at-leave)/(fade-leave)))
-			alpha = k * k * (3 - 2*k) // ease both ends: no pop at either
-			if k < 1 {
-				c.AnimationFrame() // the fade itself needs the frames
-			}
-		}
-		wide, _ := c.MeasureText(0, ui.Span{Text: value, Size: size, Weight: 500})
+		k := min(1, at/fade)
+		shown := k * k * (3 - 2*k) // ease both ends: no pop at either
 		fits := room > 0 && wide <= room
 		var off float32
-		if fits {
-			if value == text && alpha >= 1 {
-				// Still: look again soon, so the next line starts with the
-				// singing rather than with the next frame drawn.
-				c.After(120 * time.Millisecond)
-			}
-		} else if room > 0 && value == text && at > fade+hold {
+		switch {
+		case k < 1:
+			c.AnimationFrame() // the fade itself needs the frames
+		case !fits && room > 0 && at > fade+hold:
 			moved := min((at-fade-hold)*speed, wide-room+6)
 			off = -moved
 			c.AnimationFrame()
+		default:
+			// Still: look again soon, so the next line starts with the
+			// singing rather than with the next frame drawn.
+			c.After(120 * time.Millisecond)
 		}
-		label := ui.Text(c, value).FontSize(size).FontWeight(500).SingleLine().TextColor(white.Alpha(0.86))
-		if fits {
+		label := ui.Text(c, text).FontSize(size).FontWeight(500).SingleLine().TextColor(white.Alpha(0.86))
+		switch {
+		case fits:
 			label.Width(room).TextAlign(ui.Center)
-		} else if room > 0 {
+		case room > 0:
 			// Its own width, or it would be cut to the room's and never
 			// scroll past it.
 			label.Width(wide + 2)
@@ -511,10 +486,7 @@ func (n *notch) words(c *ui.Context, tr *music.Track) {
 		// A hair below the middle, where the ink of a line sits when the
 		// box around it is centred: the cover and the levels have no such
 		// offset, and read as sitting low without it.
-		label.Translate(off, 1).Opacity(alpha)
-		if n.wordsPrev != "" && at >= leave {
-			n.wordsPrev = ""
-		}
+		label.Translate(off, 1).Opacity(shown)
 	})
 }
 

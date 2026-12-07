@@ -42,6 +42,9 @@ func (a *app) desktopLyricsSettings(c *ui.Context, row settingsRow, block settin
 				Disabled(!s.DesktopLyrics).Changed() {
 				if i := slices.Index(labels, chosen); i >= 0 {
 					s.LyricSurface = ids[i]
+					if a.wantLyricsOnNotch() {
+						a.toast = T("The words show as the notch player opens: rest the pointer on it")
+					}
 					a.changed()
 				}
 			}

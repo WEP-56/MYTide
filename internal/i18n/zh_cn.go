@@ -583,6 +583,7 @@ var zhCN = map[string]string{
 	"Show Lyrics":                   "显示歌词",
 	"The words of the song playing, following it as it goes": "播放中歌曲的歌词，随演唱逐字前进",
 	"Show Lyrics In": "显示位置",
+	"The words show as the notch player opens: rest the pointer on it": "歌词在刘海播放器展开时显示：把指针停在刘海上方即可展开",
 	"The desktop bar, the player around the notch, or both": "桌面歌词条、刘海播放器，或两处同时显示",
 	"Desktop":               "桌面",
 	"Notch":                 "刘海",

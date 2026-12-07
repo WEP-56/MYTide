@@ -55,6 +55,22 @@ func (s lyricSurface) notch() bool { return s == lyricSurfaceNotch || s == lyric
 // lyricSurface is where the listener asked the words to show.
 func (a *app) lyricSurface() lyricSurface { return parseLyricSurface(a.settings.LyricSurface) }
 
+// wantLyricsOnNotch turns the notch player on when the words were asked to
+// show there and it was off, and answers whether it did. A choice that
+// showed nothing would read as the setting doing nothing. A display without
+// a housing has the app's own notch, kept showing, for the same reason.
+func (a *app) wantLyricsOnNotch() bool {
+	s := &a.settings
+	if !a.lyricSurface().notch() || s.Notch {
+		return false
+	}
+	s.Notch = true
+	if a.notch == nil || !a.notch.real {
+		s.NotchVirtual = true
+	}
+	return true
+}
+
 // currentLyric is the line being sung, or false when the song has none yet,
 // for the notch and the desktop bar to show the same line.
 func (a *app) currentLyric() (lyrics.Line, bool) {

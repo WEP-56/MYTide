@@ -41,3 +41,25 @@ func TestLyricSurfaceTellsWhichSidesShow(t *testing.T) {
 		}
 	}
 }
+
+// Asking for the words on the notch turns the notch player on: a choice that
+// showed nothing would look like a setting that does nothing.
+func TestChoosingTheNotchTurnsTheNotchPlayerOn(t *testing.T) {
+	a := newTestApp()
+	a.notch = &notch{a: a, w0: 200, h0: 32}
+	a.settings.DesktopLyrics = true
+	a.settings.LyricSurface = "desktop"
+	if a.wantLyricsOnNotch() {
+		t.Fatal("the desktop bar turned the notch player on")
+	}
+	a.settings.LyricSurface = "notch"
+	if !a.wantLyricsOnNotch() {
+		t.Fatal("the notch was asked for and left off")
+	}
+	if !a.settings.Notch || !a.settings.NotchVirtual {
+		t.Fatalf("notch %v, virtual %v: a display without a housing needs both", a.settings.Notch, a.settings.NotchVirtual)
+	}
+	if a.wantLyricsOnNotch() {
+		t.Fatal("turned the notch player on again")
+	}
+}

@@ -32,8 +32,18 @@ func TestAndroidPluginLibraryResolution(t *testing.T) {
 	binary.LittleEndian.PutUint32(b[20:], 1)
 	binary.LittleEndian.PutUint16(b[52:], 64)
 	os.WriteFile(path, b, 0600)
+	// Resolution canonicalizes library paths. Windows TEMP can use an 8.3
+	// alias (RUNNER~1 on hosted CI), so compare canonical expectations too.
+	wantRunner, err := filepath.EvalSymlinks(filepath.Join(root, "libmytide_helper_runner_v1.so"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLibrary, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cmd, args, dir, err := p.androidProgram("bin/helper")
-	if err != nil || cmd != filepath.Join(root, "libmytide_helper_runner_v1.so") || len(args) != 2 || args[0] != path || args[1] != "bin/helper" || dir != filepath.Dir(path) {
+	if err != nil || cmd != wantRunner || len(args) != 2 || args[0] != wantLibrary || args[1] != "bin/helper" || dir != filepath.Dir(wantLibrary) {
 		t.Fatal(cmd, args, dir, err)
 	}
 	if _, err := p.pluginLibrary("../escape.so"); err == nil {

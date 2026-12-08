@@ -2,11 +2,13 @@ package app
 
 import (
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 )
@@ -21,6 +23,7 @@ type notch struct {
 	win *mygo.Window
 
 	w0, h0     float32 // the housing's size
+	barH       float32 // the menu bar's height: what the rest state is as tall as
 	real       bool    // the display has one: else the notch hides until wanted
 	winW, winH float32
 	screenX    float32 // the window's left on the screen
@@ -38,6 +41,9 @@ type notch struct {
 
 	bars  barState
 	scrub scrubState
+
+	wordsText  string    // what the notch says beside the housing
+	wordsSince time.Time // when it began to say it: the slide starts over
 }
 
 const (
@@ -115,6 +121,20 @@ func (n *notch) measure() {
 	} else if h := menuBarHeight(); h > 0 {
 		// A notch of its own, as high as the menu bar it hangs over.
 		n.h0 = float32(h)
+	}
+	// The bar it rests as tall as: the menu bar, never the housing, which
+	// is deeper than the strip the icons sit in. Where the AppKit answer is
+	// not at hand, the display says it: the work area starts under the bar.
+	n.barH = n.h0
+	switch {
+	case menuBarHeight() > 0:
+		n.barH = float32(menuBarHeight())
+	default:
+		if d := mygo.Screen.PrimaryDisplay(); d.Bounds.Height > 0 {
+			if top := float32(d.WorkArea.Y - d.Bounds.Y); top > 0 && top < 60 {
+				n.barH = top
+			}
+		}
 	}
 	if n.win != nil {
 		n.win.Invalidate()
@@ -225,6 +245,11 @@ func (n *notch) target() (w, h float32) {
 	case n.open && tr == nil:
 		return notchIdleW, n.h0 + 72
 	case n.open:
+		// Room for the words, where they show here, rather than growing
+		// and shrinking as the lyrics come and go.
+		if n.a.lyricSurface().notch() {
+			return notchOpenW, n.h0 + 178 + 26
+		}
 		return notchOpenW, n.h0 + 178
 	case n.hello && tr != nil:
 		return notchHelloW, n.h0 + 58
@@ -232,12 +257,12 @@ func (n *notch) target() (w, h float32) {
 		// Over a menu bar without a notch, it would hide the menus and
 		// icons there: nothing shows until the pointer asks for it.
 		return 0, 0
-	case tr != nil && s.NotchActivity && s.Notch:
-		// Wings just wide enough for the cover and the levels, so they
-		// hide no more of the menu bar than they must.
-		return n.w0 + 2*max(0, n.h0-12) + 20, n.h0
+	case tr != nil && s.Notch && (s.NotchActivity || n.a.lyricSurface().notch()):
+		// Wings just wide enough for the cover, the words and the levels,
+		// so they hide no more of the menu bar than they must.
+		return n.w0 + 2*max(0, n.barH-12) + 20, n.barH
 	default:
-		return n.w0, n.h0
+		return n.w0, n.barH
 	}
 }
 
@@ -378,7 +403,7 @@ func (n *notch) view(c *ui.Context) {
 				n.idle(c, open, (w-notchIdleW)/2)
 				return
 			}
-			if a.settings.NotchActivity || !a.settings.Notch {
+			if a.settings.NotchActivity || !a.settings.Notch || a.lyricSurface().notch() {
 				n.compact(c, tr, 1-open)
 			}
 			n.helloRow(c, hello*(1-open), (w-notchHelloW)/2)
@@ -396,16 +421,102 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 		return
 	}
 	art := n.a.art.get(sized(tr.Album.ImageURL, 96), false)
-	s := n.h0 - 12
-	ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(n.h0).PaddingX(7).AlignItems(ui.Center).Opacity(shown).Children(func() {
+	s := max(12, n.barH-8)
+	ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(n.barH).PaddingX(7).AlignItems(ui.Center).Opacity(shown).Children(func() {
 		cov := ui.Box(c).Size(s, s).Radius(s * 0.28)
 		in := artIn(cov, bitmap(art))
 		if in < 1 {
 			cov.Background(white.Alpha(0.12))
 		}
 		cov.Children(func() { artImage(c, bitmap(art), s*0.28, in) })
-		ui.Spacer(c)
+		n.words(c, tr)
 		n.levels(c, tr, 16, s*0.7, 4)
+	})
+}
+
+// compactWords is what the notch says beside the housing while a song plays:
+// the line being sung once it is sung, and until then the song, its singers
+// and who wrote it, as a player bar would say them. A credit line, as 作词,
+// is never taken for a line to sing.
+func (a *app) compactWords(tr *music.Track) string {
+	if a.lyricSurface().notch() {
+		if l, ok := a.currentLyric(); ok {
+			if text := strings.TrimSpace(l.Text); text != "" && !lyrics.IsCredit(text) {
+				return text
+			}
+		}
+	}
+	parts := make([]string, 0, 4)
+	if name := strings.TrimSpace(tr.Name); name != "" {
+		parts = append(parts, name)
+	}
+	if names := strings.TrimSpace(tr.ArtistNames()); names != "" {
+		parts = append(parts, names)
+	}
+	// Who wrote it, from the credits the lyrics carry, the first two.
+	credited := 0
+	if lines, ok := a.pl.Lyrics(); ok {
+		for _, l := range lines {
+			credit := strings.TrimSpace(l.Text)
+			if credit == "" || !lyrics.IsCredit(credit) {
+				continue
+			}
+			parts = append(parts, credit)
+			if credited++; credited == 2 {
+				break
+			}
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// words draws compactWords in the room between the cover and the levels:
+// centred while they fit, and from the left once they do not, where they
+// then slide to their end. A new song and every new line fade in slowly
+// enough not to pull the eye, and nothing else moves.
+func (n *notch) words(c *ui.Context, tr *music.Track) {
+	const size, speed, fade, hold float32 = 12.5, 26, 0.5, 0.9 // points, points a second, seconds
+	text := n.a.compactWords(tr)
+	now := c.Now()
+	if n.wordsText != text || n.wordsSince.IsZero() {
+		n.wordsText, n.wordsSince = text, now
+	}
+	box := ui.Box(c).Grow(1).MinWidth(0).Height(size * 1.45).MarginX(8).Clip()
+	box.Children(func() {
+		room := box.Bounds().W
+		wide, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 500})
+		at := float32(now.Sub(n.wordsSince).Seconds())
+		k := min(1, at/fade)
+		// Ease out: most of the light arrives in the first third of the
+		// fade, so a line is readable as it starts, not after it.
+		shown := 1 - (1-k)*(1-k)*(1-k)
+		fits := room > 0 && wide <= room
+		var off float32
+		switch {
+		case k < 1:
+			c.AnimationFrame() // the fade itself needs the frames
+		case !fits && room > 0 && at > fade+hold:
+			moved := min((at-fade-hold)*speed, wide-room+6)
+			off = -moved
+			c.AnimationFrame()
+		default:
+			// Still: look again soon, so the next line starts with the
+			// singing rather than with the next frame drawn.
+			c.After(120 * time.Millisecond)
+		}
+		label := ui.Text(c, text).FontSize(size).FontWeight(500).SingleLine().TextColor(white.Alpha(0.86))
+		switch {
+		case fits:
+			label.Width(room).TextAlign(ui.Center)
+		case room > 0:
+			// Its own width, or it would be cut to the room's and never
+			// scroll past it.
+			label.Width(wide + 2)
+		}
+		// A hair below the middle, where the ink of a line sits when the
+		// box around it is centred: the cover and the levels have no such
+		// offset, and read as sitting low without it.
+		label.Translate(off, 1).Opacity(shown)
 	})
 }
 
@@ -471,6 +582,13 @@ func (n *notch) expanded(c *ui.Context, tr *music.Track, open, left float32) {
 			a.scrubber(c.Key("notch-scrub"), &n.scrub, white.Alpha(0.18), white.Alpha(0.9), 14, false).Grow(1)
 			ui.Text(c, "-"+clock(pl.Duration()-pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(white.Alpha(0.5)).Width(34).TextAlign(ui.End)
 		})
+		// The line being sung, where the listener asked the words to show
+		// here: one line, cut where the notch is not wide enough for it.
+		if a.lyricSurface().notch() {
+			if l, ok := a.currentLyric(); ok && strings.TrimSpace(l.Text) != "" {
+				ui.Text(c, l.Text).FontSize(13).TextColor(white.Alpha(0.86)).SingleLine()
+			}
+		}
 		ui.Box(c).Margin(-6, 0, 0, 0).Children(func() {
 			a.transport(c, white, white.Alpha(0.4), a.pal.accent, 20)
 		})

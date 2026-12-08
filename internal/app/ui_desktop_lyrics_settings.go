@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/i18n"
+	"runtime"
 	"slices"
 	"strconv"
 )
@@ -17,22 +18,48 @@ func desktopFontName(family string) string {
 }
 func (a *app) desktopLyricsSettings(c *ui.Context, row settingsRow, block settingsBlock) {
 	s, p := &a.settings, a.pal
-	row(T("Show Desktop Lyrics"), T("A bar of lyrics above the taskbar, following the song as it plays"), func() {
-		if ui.Switch(c.Key("desktop-lyrics"), &s.DesktopLyrics).Label(T("Show Desktop Lyrics")).Changed() {
+	surface := a.lyricSurface()
+	row(T("Show Lyrics"), T("The words of the song playing, following it as it goes"), func() {
+		if ui.Switch(c.Key("desktop-lyrics"), &s.DesktopLyrics).Label(T("Show Lyrics")).Changed() {
 			a.changed()
 			a.refreshTray()
 		}
 	})
+	// The notch player is macOS's alone, so only there is there a choice.
+	if runtime.GOOS == "darwin" {
+		row(T("Show Lyrics In"), T("The desktop bar, the player around the notch, or both"), func() {
+			labels, ids := []string{T("Desktop")}, []string{"desktop"}
+			labels, ids = append(labels, T("Notch")), append(ids, "notch")
+			labels, ids = append(labels, T("Both")), append(ids, "both")
+			at := 0
+			for i, id := range ids {
+				if id == surface.id() {
+					at = i
+				}
+			}
+			chosen := labels[at]
+			if ui.Select(c.Key("lyrics-surface"), &chosen, labels).Label(T("Show Lyrics In")).Width(170).
+				Disabled(!s.DesktopLyrics).Changed() {
+				if i := slices.Index(labels, chosen); i >= 0 {
+					s.LyricSurface = ids[i]
+					if a.wantLyricsOnNotch() {
+						a.toast = T("The words show as the notch player opens: rest the pointer on it")
+					}
+					a.changed()
+				}
+			}
+		})
+	}
 	row(T("Attach to the Taskbar"), T("The bar sits on the taskbar itself, one line as tall as it is"), func() {
 		if ui.Switch(c.Key("taskbar"), &s.DesktopLyricsTaskbar).Label(T("Attach to the Taskbar")).
-			Disabled(!s.DesktopLyrics).Changed() {
+			Disabled(!s.DesktopLyrics || !surface.desktop()).Changed() {
 			s.DesktopLyricsW, s.DesktopLyricsH = 0, 0
 			a.changed()
 		}
 	})
 	row(T("Unlock Position and Size"), T("Drag the bar to move it and pull its edges to resize it, until locked again"), func() {
 		if ui.Switch(c.Key("unlocked"), &s.DesktopLyricsUnlocked).Label(T("Unlock Position and Size")).
-			Disabled(!s.DesktopLyrics).Changed() {
+			Disabled(!s.DesktopLyrics || !surface.desktop()).Changed() {
 			a.changed()
 		}
 	})

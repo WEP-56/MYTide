@@ -11,6 +11,8 @@ MYTide 是一款基于 [MyGo](https://github.com/egoist/mygo) 与
 [mygo-music](https://github.com/egoist/mygo-music) 构建的开源音乐客户端。
 它保留 mygo-music 的插件生态与播放能力，以新的原生界面呈现音乐、歌词和播放队列。
 
+源码已迁移到 MyGo `v1.0.0-beta.6`；改动、构建方法和平台验收边界见 [1.0 迁移记录](docs/mygo-1.0-migration.md)。
+
 **当前提供 Windows 与 Android 开发预览版。** 可从 Releases 下载 Windows x64 安装包与 Android ARM64 实机 APK；Android 正在进行真机兼容性打磨。
 
 [使用与构建](#开始使用) · [界面预览](#界面预览) · [插件开发](docs/plugins.md) · [参与开发](CONTRIBUTING.md) · [反馈问题](https://github.com/WEP-56/MYTide/issues) · [发布页面](https://github.com/WEP-56/MYTide/releases)
@@ -143,11 +145,9 @@ go mod download
 
 未配置 `macos.signingIdentity` 时 MyGo 使用 ad-hoc 签名：它不提供开发者身份认证，下载到其他 Mac 后可能被 Gatekeeper 拦截。免于此类拦截的分发需要 Developer ID 签名与公证，字段见 [配置文档](https://mygo.run/docs/configuration) 的 `macos` 段。
 
-Android 还需要 JDK 17+、Android SDK 36 和 NDK 28.2。检出固定的 MyGo 版本后构建：
+Android 还需要 JDK 17+、Android SDK 36 和 NDK 28.2。`android.mod` 与桌面锁定同一 MyGo 版本，并启用本地原生 helper 模块：
 
 ```powershell
-git clone https://github.com/egoist/mygo.git upstream/mygo
-git -C upstream/mygo checkout (Get-Content scripts/mygo-android-revision.txt).Trim()
 ./scripts/build-android.ps1 -Architecture arm64
 ```
 

@@ -91,7 +91,7 @@ func captionsTestApp(t *testing.T, installed bool) *app {
 	a.settings = defaultSettings()
 	a.settings.Captions = true
 	a.pl.Cue([]music.Track{{ID: "7", Source: "fake", Name: "510 泰国侨批沉浮录", ShowID: "42", Duration: 600000, Description: "下南洋"}})
-	a.nowPlaying = true
+	a.nowPlaying.Set(true)
 	return a
 }
 
@@ -107,13 +107,13 @@ func TestDownloadModelFromCaptions(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	tt.Frame()
-	if a.npPane != paneShow {
-		t.Fatalf("pane %d: an episode without captions opens on what it is about", a.npPane)
+	if a.npPane.Peek() != paneShow {
+		t.Fatalf("pane %d: an episode without captions opens on what it is about", a.npPane.Peek())
 	}
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	settled(tt)
 	if err := tt.Click("Captions"); err != nil {
 		t.Fatal(err)
@@ -147,11 +147,11 @@ func TestCaptionClickSeeks(t *testing.T) {
 	a.captions.program = testEpisode
 	a.captions.tr = &transcript{Model: speech.ModelName, Segments: segs, Spans: []span{{0, 20 * sec}}}
 	a.captions.lines = speech.Lines(segs)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	tt.Frame()
-	if a.npPane != paneCaptions {
-		t.Fatalf("pane %d: an episode with captions opens on them", a.npPane)
+	if a.npPane.Peek() != paneCaptions {
+		t.Fatalf("pane %d: an episode with captions opens on them", a.npPane.Peek())
 	}
 	if err := tt.Click("比如说，我的婚姻结束了"); err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestCaptionClickSeeks(t *testing.T) {
 // after a song, that they had failed.
 func TestCaptionsOnTheirWay(t *testing.T) {
 	a := captionsTestApp(t, true)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	for _, c := range []struct {
 		name  string
 		state captionState
@@ -177,8 +177,11 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 		{"after another episode", captionState{program: "another episode", tr: &transcript{Spans: []span{{0, 600 * sec}}}, lines: speech.Lines([]speech.Segment{{Start: 0, End: sec, Text: "上一期"}})}},
 		{"loaded, the audio not yet", captionState{program: testEpisode, tr: &transcript{Model: speech.ModelName}}},
 	} {
+		rev := a.captions.rev
 		a.captions = c.state
+		a.captions.rev = rev
 		a.captions.model = modelState{checked: true, installed: true}
+		bump(a.captions.rev)
 		tt.Frame()
 		tt.Frame()
 		if !tt.HasText("Recognizing…") || tt.HasText("上一期") || tt.HasText("No speech found in this episode") || tt.HasText("Couldn't make captions") {
@@ -186,7 +189,9 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 		}
 	}
 	// Written down whole, with nothing said, there is no speech.
-	a.captions = captionState{program: testEpisode, tr: &transcript{Spans: []span{{0, 600 * sec}}}, model: modelState{checked: true, installed: true}}
+	rev := a.captions.rev
+	a.captions = captionState{program: testEpisode, tr: &transcript{Spans: []span{{0, 600 * sec}}}, model: modelState{checked: true, installed: true}, rev: rev}
+	bump(a.captions.rev)
 	tt.Frame()
 	if !tt.HasText("No speech found in this episode") {
 		t.Errorf("written down whole: %q", tt.Texts())

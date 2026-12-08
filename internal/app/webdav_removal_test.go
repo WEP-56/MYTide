@@ -57,7 +57,7 @@ func TestWebDAVRemovalRoundTripAndNoResurrection(t *testing.T) {
 	if issues, err := runSyncTest(t, a, c); err != nil || len(issues) > 0 {
 		t.Fatal(issues, err)
 	}
-	b.route = route{page: pageCloudSync, src: b.library.id}
+	b.route.Set(route{page: pageCloudSync, src: b.library.id})
 	b.pl.Cue([]music.Track{song("local-track", "Keep this queue")})
 	routeBefore := b.route
 	if issues, err := runSyncTest(t, b, c2); err != nil || len(issues) > 0 {

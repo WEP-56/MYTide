@@ -12,10 +12,11 @@ func TestAboutUsesRuntimeVersionAndRepository(t *testing.T) {
 	defer mygo.App.SetVersion(before)
 	mygo.App.SetVersion("9.8.7-test")
 	a := newTestApp()
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.aboutContent(c)
-	}, 360, 280)
+		a.aboutContent()
+	}, float32(360), float32(280))
 	tt.Frame()
 	if _, ok := tt.Find(Tf("Current Version %s", "9.8.7-test")); !ok {
 		t.Fatal("About did not display runtime version metadata")

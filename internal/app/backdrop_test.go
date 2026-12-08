@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"image"
 	"image/draw"
 	"image/jpeg"
@@ -10,8 +12,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/player"
 )
@@ -63,13 +63,13 @@ func TestBackdropDriftFrames(t *testing.T) {
 	}
 	const w, h = 300, 420
 	var rows []*image.RGBA
-	for _, tint := range []ui.Color{ui.RGB(220, 120, 160), ui.RGB(90, 140, 220), ui.RGB(240, 200, 110)} {
+	for _, tint := range []sty.Color{sty.RGB(220, 120, 160), sty.RGB(90, 140, 220), sty.RGB(240, 200, 110)} {
 		shots := []struct{ drift, bass float32 }{{0, 0}, {2, 0}, {4, 0}, {4, 0.9}}
 		row := image.NewRGBA(image.Rect(0, 0, w*len(shots), h))
 		for i, s := range shots {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { drawFog(p, r, tint, s.drift, s.bass) })
-			}, w, h)
+			tt := ui.NewTester(func() {
+				ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { drawFog(p, r, tint, s.drift, s.bass) })
+			}, float32(w), float32(h))
 			tt.Frame()
 			shot := tt.Image()
 			draw.Draw(row, image.Rect(i*w, 0, (i+1)*w, h), shot, shot.Bounds().Min, draw.Src)
@@ -102,9 +102,9 @@ func TestBackdropPrograms(t *testing.T) {
 	for _, style := range backdropStyles[2:] {
 		t.Run(style.id, func(t *testing.T) {
 			paint := func(drift float32) *image.RGBA {
-				return ui.NewTester(func(c *ui.Context) {
-					ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { style.draw(p, r, ui.RGB(56, 127, 191), drift, 0.4, 0.3, 0.2) })
-				}, 40, 24).Image()
+				return ui.NewTester(func() {
+					ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { style.draw(p, r, sty.RGB(56, 127, 191), drift, 0.4, 0.3, 0.2) })
+				}, float32(40), float32(24)).Image()
 			}
 			a, b := paint(1), paint(4)
 			if bytes.Equal(a.Pix, b.Pix) {
@@ -120,28 +120,28 @@ func TestExportBackdropThumbnails(t *testing.T) {
 	if dir == "" {
 		t.Skip("thumbnail export")
 	}
-	samples := map[string]ui.Color{
-		"default": ui.Hex("#78859b"), "fog": ui.Hex("#719fcd"), "caustics": ui.Hex("#389fba"),
-		"aurora": ui.Hex("#52bf9e"), "nebula": ui.Hex("#9a70d1"), "horizon": ui.Hex("#b77b9b"),
+	samples := map[string]sty.Color{
+		"default": sty.Hex("#78859b"), "fog": sty.Hex("#719fcd"), "caustics": sty.Hex("#389fba"),
+		"aurora": sty.Hex("#52bf9e"), "nebula": sty.Hex("#9a70d1"), "horizon": sty.Hex("#b77b9b"),
 	}
 	for _, style := range backdropStyles {
 		tint, ok := samples[style.id]
 		if !ok {
 			t.Fatalf("missing sample tint for %s", style.id)
 		}
-		img := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+		img := ui.NewTester(func() {
+			ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 				if style.id != "default" {
 					style.draw(p, r, tint, 4.5, 0.38, 0.28, 0.18)
 					return
 				}
 				// The desktop backdrop's two soft highlights, at thumbnail scale.
-				p.Fill(r, tint.Mix(ui.Hex("#1d1c19"), 0.72), 0)
+				p.Fill(r, tint.Mix(sty.Hex("#1d1c19"), 0.72), 0)
 				k := r.W / 960
 				p.Fill(ui.Rect{X: -130 * k, Y: -160 * k, W: 560 * k, H: 560 * k}, white.Alpha(.045), 280*k)
 				p.Fill(ui.Rect{X: r.W - 520*k, Y: r.H - 430*k, W: 640 * k, H: 640 * k}, white.Alpha(.065), 320*k)
 			})
-		}, 288, 144).Image()
+		}, float32(288), float32(144)).Image()
 		f, err := os.Create(filepath.Join(dir, style.id+".jpg"))
 		if err != nil {
 			t.Fatal(err)

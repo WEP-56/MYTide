@@ -2,170 +2,215 @@
 
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// The drawer's body is supplied by the selected source; only app utilities
+	// (search, source switcher, account, plugins, settings) stay in the shell.
+)
 
-// The drawer's body is supplied by the selected source; only app utilities
-// (search, source switcher, account, plugins, settings) stay in the shell.
-func (a *app) mobileNavigation(c *ui.Context) {
-	progress := a.mobileOverlayProgress(c, &a.mobile.navMotion, a.mobileNav)
-	if !a.mobileNav && progress <= 0 {
-		return
-	}
+func (a *app) mobileNavigation() {
+	c := ui.Current()
+	progress := a.mobileOverlayProgress(&a.mobile.navMotion, a.mobileNav.Get)
 	p := a.pal
-	w, _ := c.Size()
-	width := min(w*.84, 344)
-	top, _, bottom, _ := c.SafeArea()
-	ui.Overlay(c, func() {
-		backdrop := ui.Box(c.Key("mobile-nav-overlay")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Modal().Background(ui.RGBA(0, 0, 0, .52*progress))
-		if backdrop.Clicked() || backdrop.OverlayShortcut(0, ui.KeyEscape) {
-			a.mobileNav = false
-		}
-		backdrop.Children(func() {
-			panel := ui.Column(c.Key("mobile-nav-panel")).Absolute().Top(top).Bottom(0).Left(0).Width(width).Padding(10, 12, bottom+4, 12).Radius(0, 18, 18, 0).Background(p.sidebar).TextColor(p.text)
-			panel.Translate(-width*(1-progress), 0)
-			panel.Draggable(nil, ui.DraggableOptions{Axis: ui.Horizontal, Bounds: &ui.Rect{}, Rigid: true})
-			panel.Clicked()
-			dx, _, held := panel.Dragged()
-			if held {
-				a.mobileDX += dx
-				panel.Translate(-width*(1-progress)+min(float32(0), a.mobileDX), 0)
-			}
-			if _, _, end := panel.DragEnded(); end {
-				if a.mobileDX < -56 {
-					a.mobileNav = false
-				}
-				a.mobileDX = 0
-			}
-			if !held {
-				a.mobileDX = 0
-			}
-			panel.Children(func() {
-				ui.Row(c).Height(48).PaddingX(8).Gap(12).AlignItems(ui.Center).Children(func() {
-					tideLogo(c, 36)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, "MYTide").FontSize(19).FontWeight(800)
-						ui.Text(c, T("Let music become your tide")).FontSize(11).TextColor(p.faint).SingleLine()
-					})
-					icon := iconMoon
-					if p.dark {
-						icon = iconSun
-					}
-					if iconButton(c, icon, 20, p.muted, T("Switch Theme")).Size(40, 40).Clicked() {
-						a.toggleAppearance()
+	width := func() float32 { return min(c.Size().Get().Width*.84, 344) }
+	drag := ui.NewSignal(float32(0))
+	ui.Show(func() bool { return a.mobileNav.Get() || progress.Get() > 0 }, func() {
+		ui.Overlay(func() {
+			ui.Shortcut(0, ui.KeyEscape, a.mobileBack)
+			ui.Shortcut(0, ui.KeyBack, a.mobileBack)
+			backdrop := ui.Box().Key("mobile-nav-overlay").Style(sty.Position(sty.Absolute), sty.Top(0), sty.Bottom(0), sty.Left(0), sty.Right(0),
+				sty.Background(sty.Transparent)).Modal().OnClick(func() { a.mobileNav.Set(false) })
+			backdrop.Children(func() {
+				// The persistent status strip draws its own tint above the safe area.
+				ui.Box().Style(sty.Position(sty.Absolute), sty.Top(func() float32 { return c.SafeArea().Get().Top }), sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Background(func() sty.Color { return sty.RGBA(0, 0, 0, .52*progress.Get()) })).PassThrough(true)
+				panel := ui.Column().Key("mobile-nav-panel").Style(sty.Position(sty.Absolute), sty.Top(func() float32 { return c.SafeArea().Get().Top }), sty.Bottom(0), sty.Left(0), sty.Width(width),
+					sty.Padding(10, 12, 4, 12), sty.PaddingBottom(func() float32 { return c.SafeArea().Get().Bottom + 4 }), sty.Background(p.sidebar), sty.TextColor(p.text), sty.Radius(0, 18, 18, 0),
+					ui.LivePose(func() sty.Transform { return sty.Transform{X: -width()*(1-progress.Get()) + drag.Get()} })).OnClick(func() {})
+				panel.Draggable(nil, ui.DraggableOptions{Axis: sty.Horizontal, Bounds: &ui.Rect{}, Rigid: true})
+				var start float32
+				held := false
+				panel.OnPointer(func(ev ui.PointerEvent) {
+					switch ev.Kind {
+					case ui.PointerPress:
+						if ev.Button == 0 {
+							held = true
+							start = ev.Window.X
+						}
+					case ui.PointerMove:
+						if held {
+							a.mobileDX = ev.Window.X - start
+							drag.Set(min(float32(0), a.mobileDX))
+						}
+					case ui.PointerRelease, ui.PointerCancel:
+						if held {
+							held = false
+							if ev.Kind == ui.PointerRelease && a.mobileDX < -56 {
+								a.mobileNav.Set(false)
+							}
+							a.mobileDX = 0
+							drag.Set(0)
+						}
 					}
 				})
-				if a.can("search") {
-					search := ui.ButtonBase(c.Key("mobile-search-entry")).Height(46).Shrink(0).Margin(16, 0, 12, 0).Radius(23).Background(p.card2).PaddingX(16).Gap(12).AlignItems(ui.Center).Label(T("Search"))
-					search.Children(func() {
-						ui.Icon(c, iconSearch).Size(18, 18).TextColor(p.faint)
-						ui.Text(c, T("Search songs, albums, artists")).FontSize(14).TextColor(p.faint)
-					})
-					if search.Clicked() {
-						a.open(route{page: pageSearch})
-						a.history = nil
-					}
-				}
-				ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c).Children(func() {
-						for _, entry := range a.sidebarItems() {
-							if a.mobileNavItem(c.Key(entry.route), entry.icon, entry.label).Clicked() {
-								a.open(entry.route)
-								a.history = nil
-							}
+				panel.Children(func() {
+					ui.DynamicOn(func() struct {
+						lib           *library
+						account, mine int
+					} {
+						lib := a.libSig.Get()
+						if lib == nil {
+							lib = a.library
 						}
-						if len(a.mine) > 0 || len(a.saved) > 0 || a.can("createPlaylist") {
-							ui.Text(c, T("Playlists")).FontSize(11.5).FontWeight(700).TextColor(p.faint).Padding(20, 12, 6, 12)
-							if a.mobileNavItem(c, iconPlaylist, T("My Playlists")).Clicked() {
-								a.mobile.listTab = 0
-								a.mobile.addSong = nil
-								a.mobileOpen("playlists")
-							}
-							if a.mobileNavItem(c, iconAlbum, T("Saved Playlists")).Clicked() {
-								a.mobile.listTab = 1
-								a.mobile.addSong = nil
-								a.mobileOpen("playlists")
-							}
-						}
+						return struct {
+							lib           *library
+							account, mine int
+						}{lib, lib.accountRev.Get(), lib.mineRev.Get()}
+					}, func(_ struct {
+						lib           *library
+						account, mine int
+					}) {
+						a.mobileNavigationBody()
 					})
 				})
-				a.mobileAccount(c)
 			})
 		})
 	})
 }
-func (a *app) mobileNavItem(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+
+func (a *app) mobileNavigationBody() {
 	p := a.pal
-	b := ui.ButtonBase(c).Height(46).Shrink(0).PaddingX(12).Radius(14).Gap(14).AlignItems(ui.Center).Label(label)
-	if b.Pressed() {
-		b.Background(p.press)
+
+	ui.Row().Style(sty.Height(48), sty.Padding(0, 8, 0, 8), sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+		tideLogo(36)
+		ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+			ui.Text("MYTide").Style(sty.FontSize(19), sty.FontWeight(800))
+			ui.Text(T("Let music become your tide")).Style(sty.FontSize(11), sty.TextColor(p.faint), sty.SingleLine(true))
+		})
+		c := ui.Current()
+		iconButtonDyn(func() *ui.SVG {
+			if c.Theme().Dark {
+				return iconSun
+			}
+			return iconMoon
+		}, 20, func() sty.Color { return p.muted }, func() string { return T("Switch Theme") }).Style(sty.Width(40), sty.Height(40)).OnClick(func() {
+			a.toggleAppearance()
+		})
+	})
+	if a.can("search") {
+		search := ui.ButtonBase().Key("mobile-search-entry").Style(sty.Height(46), sty.NoShrink(true), sty.Margin(16, 0, 12, 0), sty.Radius(23), sty.Background(p.card2), sty.Padding(0, 16, 0, 16), sty.Gap(12), sty.Align(sty.Center)).Label(T("Search"))
+		search.Children(func() {
+			ui.Icon(iconSearch).Style(sty.Width(18), sty.Height(18), sty.TextColor(p.faint))
+			ui.Text(T("Search songs, albums, artists")).Style(sty.FontSize(14), sty.TextColor(p.faint))
+		})
+		search.OnClick(func() {
+			a.open(route{page: pageSearch})
+			a.history = nil
+		})
 	}
+	ui.ScrollView().Style(sty.Grow(1), sty.MinHeight(0)).Children(func() {
+		ui.Column().Children(func() {
+			for _, entry := range a.sidebarItems() {
+				a.mobileNavItem(entry.icon, entry.label).OnClick(func() {
+					a.open(entry.route)
+					a.history = nil
+				})
+			}
+			if len(a.mine) > 0 || len(a.saved) > 0 || a.can("createPlaylist") {
+				ui.Text(T("Playlists")).Style(sty.FontSize(11.5), sty.FontWeight(700), sty.TextColor(p.faint), sty.Padding(20, 12, 6, 12))
+				a.mobileNavItem(iconPlaylist, T("My Playlists")).OnClick(func() {
+					a.mobile.listTab.Set(0)
+					a.mobile.addSong = nil
+					a.mobileOpen("playlists")
+				})
+				a.mobileNavItem(iconAlbum, T("Saved Playlists")).OnClick(func() {
+					a.mobile.listTab.Set(1)
+					a.mobile.addSong = nil
+					a.mobileOpen("playlists")
+				})
+			}
+		})
+	})
+	a.mobileAccount()
+}
+func (a *app) mobileNavItem(icon *ui.SVG, label string) ui.Element {
+	p := a.pal
+	b := ui.ButtonBase().Style(sty.Height(46), sty.NoShrink(true), sty.Padding(0, 12, 0, 12), sty.Radius(14), sty.Gap(14), sty.Align(sty.Center)).Label(label)
+	b.Style(sty.Pressed(sty.Background(p.press)))
 	b.Children(func() {
-		ui.Icon(c, icon).Size(20, 20).TextColor(p.muted)
-		ui.Text(c, label).FontSize(15).FontWeight(600).TextColor(p.text).SingleLine().Grow(1).MinWidth(0)
+		ui.Icon(icon).Style(sty.Width(20), sty.Height(20), sty.TextColor(p.muted))
+		ui.Text(label).Style(sty.FontSize(15), sty.FontWeight(600), sty.TextColor(p.text), sty.SingleLine(true), sty.Grow(1), sty.MinWidth(0))
 	})
 	return b
 }
 
 // Keep source switching visible beside the compact Windows-style account strip.
-func (a *app) mobileAccount(c *ui.Context) {
+func (a *app) mobileAccount() {
 	p, lib := a.pal, a.library
-	ui.Column(c.Key("mobile-account-area")).Shrink(0).Margin(8, 0, 0, 0).Gap(4).Children(func() {
-		source := ui.ButtonBase(c.Key("mobile-source")).Height(32).PaddingX(12).Gap(8).AlignItems(ui.Center).Label(T("Music Source"))
+	ui.Column().Key("mobile-account-area").Style(sty.NoShrink(true), sty.Margin(8, 0, 0, 0), sty.Gap(4)).Children(func() {
+		source := ui.ButtonBase().Key("mobile-source").Style(sty.Height(32), sty.Padding(0, 12, 0, 12), sty.Gap(8), sty.Align(sty.Center)).Label(T("Music Source"))
 		source.Children(func() {
-			ui.Text(c, lib.name()).FontSize(12).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine()
-			ui.Icon(c, iconUpDown).Size(16, 16).Shrink(0).TextColor(p.faint)
+			ui.Text(lib.name()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.Grow(1), sty.MinWidth(0), sty.SingleLine(true))
+			ui.Icon(iconUpDown).Style(sty.Width(16), sty.Height(16), sty.NoShrink(true), sty.TextColor(p.faint))
 		})
-		if source.Clicked() {
+		source.OnClick(func() {
 			a.mobileOpen("sources")
-		}
-		ui.Row(c.Key("mobile-account")).Height(46).Radius(14).Background(p.card).Padding(3, 6).Gap(4).AlignItems(ui.Center).Children(func() {
-			if iconButton(c.Key("mobile-manage"), iconMenu, 17, p.muted, T("App Menu")).Size(36, 40).Shrink(0).Clicked() {
+		})
+		ui.Row().Key("mobile-account").Style(sty.Height(46), sty.Radius(14), sty.Background(p.card), sty.Padding(3, 6), sty.Gap(4), sty.Align(sty.Center)).Children(func() {
+			iconButton(iconMenu, 17, p.muted, T("App Menu")).Style(sty.Width(36), sty.Height(40), sty.NoShrink(true)).OnClick(func() {
 				a.mobileOpen("manage")
-			}
+			})
 			if lib.accountUnknown() {
-				a.pageShimmer(c).text(c, 13, 1.3).Grow(1)
+				a.pageShimmer().text(13, 1.3).Style(sty.Grow(1))
 				return
 			}
 			if acc := lib.account; acc != nil {
-				b := ui.ButtonBase(c.Key("mobile-account-profile")).Height(40).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Label(acc.Name)
+				b := ui.ButtonBase().Key("mobile-account-profile").Style(sty.Height(40), sty.Grow(1), sty.MinWidth(0), sty.Gap(8), sty.Align(sty.Center)).Label(acc.Name)
 				b.Children(func() {
-					a.avatar(c, acc.ImageURL, 26, p.card2)
-					ui.Text(c, acc.Name).FontSize(13.5).Bold().SingleLine().Grow(1).MinWidth(0)
+					a.avatar(acc.ImageURL, 26, p.card2)
+					ui.Text(acc.Name).Style(sty.FontSize(13.5), sty.FontWeight(sty.Bold), sty.SingleLine(true), sty.Grow(1), sty.MinWidth(0))
 				})
-				if b.Clicked() && acc.Page != "" {
-					a.mobileNav = false
-					a.openMyPage(lib)
-				}
-				if lib.can("signOut") {
-					red := ui.Hex("#d93838")
-					if p.dark {
-						red = ui.Hex("#ff6b6b")
+				b.OnClick(func() {
+					if acc.Page != "" {
+						a.mobileNav.Set(false)
+						a.openMyPage(lib)
 					}
-					exit := ui.ButtonBase(c.Key("mobile-sign-out")).Size(40, 40).Shrink(0).Center().Label(T("Sign Out"))
+				})
+				if lib.can("signOut") {
+					c := ui.Current()
+					red := func() sty.Color {
+						if c.Theme().Dark {
+							return sty.Hex("#ff6b6b")
+						}
+						return sty.Hex("#d93838")
+					}
+					exit := ui.ButtonBase().Key("mobile-sign-out").Style(sty.Width(40), sty.Height(40), sty.NoShrink(true), sty.Align(sty.Center), sty.Justify(sty.Center)).Label(T("Sign Out"))
 					exit.Children(func() {
-						ui.Box(c).Size(32, 32).Radius(16).Background(red.Alpha(.1)).Center().Children(func() {
-							ui.Icon(c, iconSignOut).Size(17, 17).TextColor(red)
+						ui.Box().Style(sty.Width(32), sty.Height(32), sty.Radius(16), sty.Background(func() sty.Color { return red().Alpha(.1) }), sty.Align(sty.Center), sty.Justify(sty.Center)).Children(func() {
+							ui.Icon(iconSignOut).Style(sty.Width(17), sty.Height(17), sty.TextColor(red))
 						})
 					})
-					if exit.Clicked() {
-						a.mobileNav = false
+					exit.OnClick(func() {
+						a.mobileNav.Set(false)
 						a.requestSignOut(lib)
-					}
+					})
 				}
 			} else {
 				label := "MYTide"
 				if lib.can("signIn") {
 					label = Tf("Sign in to %s", lib.name())
 				}
-				b := ui.ButtonBase(c.Key("mobile-sign-in")).Height(40).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Label(label)
+				b := ui.ButtonBase().Key("mobile-sign-in").Style(sty.Height(40), sty.Grow(1), sty.MinWidth(0), sty.Gap(8), sty.Align(sty.Center)).Label(label)
 				b.Children(func() {
-					ui.Icon(c, iconUser).Size(22, 22).Shrink(0).TextColor(p.muted)
-					ui.Text(c, label).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+					ui.Icon(iconUser).Style(sty.Width(22), sty.Height(22), sty.NoShrink(true), sty.TextColor(p.muted))
+					ui.Text(label).Style(sty.FontSize(13), sty.SingleLine(true), sty.Grow(1), sty.MinWidth(0))
 				})
-				if b.Clicked() && lib.can("signIn") {
-					a.mobileNav = false
-					a.promptSignIn(lib)
-				}
+				b.OnClick(func() {
+					if lib.can("signIn") {
+						a.mobileNav.Set(false)
+						a.promptSignIn(lib)
+					}
+				})
 			}
 		})
 	})

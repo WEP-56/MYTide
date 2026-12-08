@@ -1,19 +1,21 @@
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/music"
 	"time"
 )
 
 type mobileUI struct {
 	sheetMotion, navMotion mobileOverlayMotion
-	sheetOpen              bool
+	sheetOpen              *ui.Signal[bool]
+	rev, sheetRev          *ui.Signal[int]
 	sheet, title           string
 	song                   *music.Track
 	options                []string
 	selected               string
 	pick                   func(string)
-	listTab                int
+	listTab                *ui.Signal[int]
 	addSong                *music.Track
 	dragX, dragY           float32
 	axis                   int
@@ -32,4 +34,17 @@ type mobileOverlayMotion struct {
 	from, progress float32
 	at             time.Time
 	pull           float32
+	value          *ui.Signal[float32]
+}
+
+func (m *mobileUI) init() {
+	if m.sheetOpen != nil {
+		return
+	}
+	m.sheetOpen = ui.NewSignal(false)
+	m.listTab = ui.NewSignal(0)
+	m.rev = ui.NewSignal(0)
+	m.sheetRev = ui.NewSignal(0)
+	m.sheetMotion.value = ui.NewSignal(float32(0))
+	m.navMotion.value = ui.NewSignal(float32(0))
 }

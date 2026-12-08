@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 $previousFlags = $env:GOFLAGS
 try {
-    if (!(Test-Path 'upstream/mygo/ui/mobile')) { throw 'Place the Android-capable MyGo checkout at upstream/mygo first.' }
+    # Android and desktop now use the same published MyGo 1.0 prerelease.
+    # android.mod additionally enables the local Android native helper module.
     $env:GOFLAGS = '-modfile=' + (Join-Path $PWD 'android.mod')
     $config = Get-Content -Raw -LiteralPath 'mygo.json' | ConvertFrom-Json
     $out = Join-Path $PWD "build/android-$Architecture"

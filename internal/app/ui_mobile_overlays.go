@@ -3,79 +3,112 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"time"
 )
 
-func (a *app) mobileOverlayProgress(c *ui.Context, s *mobileOverlayMotion, open bool) float32 {
-	if s.open != open {
-		s.from = s.progress
-		s.at = c.Now()
-		s.open = open
-	}
-	target := b2f(open)
-	if a.lowOverhead() || c.Preferences().ReduceMotion {
-		s.progress = target
-		return target
-	}
-	t := clamp01(float32(c.Now().Sub(s.at)) / float32(400*time.Millisecond))
-	s.progress = lerp(s.from, target, easeOutCubic(t))
-	if t < 1 {
-		c.AnimationFrame()
-	}
-	return s.progress
+// Each overlay keeps its mounted contents while closing. Only its pose and
+// scrim opacity change during the animation.
+func (a *app) mobileOverlayProgress(state *mobileOverlayMotion, open func() bool) *ui.Animated {
+	c := ui.Current()
+	progress := ui.NewAnimated(0, ui.Animation{Duration: 400 * time.Millisecond, Ease: ui.EaseOut})
+	ui.Watch(func() struct{ open, still bool } {
+		a.settingsRev.Get()
+		return struct{ open, still bool }{open(), a.lowOverhead() || c.Preferences().ReduceMotion}
+	}, func(v, _ struct{ open, still bool }) {
+		state.open = v.open
+		if v.still {
+			progress.Jump(b2f(v.open))
+		} else {
+			progress.Animate(b2f(v.open), ui.Animation{Duration: 400 * time.Millisecond, Ease: ui.EaseOut})
+		}
+	})
+	ui.Watch(progress.Get, func(v, _ float32) { state.progress = v; state.value.Set(v) })
+	return progress
 }
 
-// One app-styled sheet; its content stays present through dismissal. The
-// header owns pull-to-close while the body keeps normal list scrolling.
-func (a *app) mobileSheet(c *ui.Context, height float32, content func()) {
+func (a *app) mobileSheet(height func() float32, content func(*ui.Animated)) {
+	c := ui.Current()
 	m := &a.mobile
-	s := &m.sheetMotion
-	progress := a.mobileOverlayProgress(c, s, m.sheetOpen)
-	if !m.sheetOpen && progress <= 0 {
-		return
-	}
-	_, h := c.Size()
-	_, _, bottom, _ := c.SafeArea()
-	height = min(h*.86, height*h)
-	ui.Overlay(c, func() {
-		back := ui.Box(c.Key("mytide-sheet-scrim")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Modal().Background(ui.RGBA(0, 0, 0, .52*progress))
-		if back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape) {
-			m.sheetOpen = false
-		}
-		back.Children(func() {
-			panel := ui.Column(c.Key("mytide-sheet")).Absolute().Bottom(0).Left(0).Right(0).Height(height).Radius(28, 28, 0, 0).Clip().Background(a.pal.bg).TextColor(a.pal.text).Shadow(0, -12, 44, 0, ui.RGBA(0, 0, 0, .28))
-			panel.Clicked()
-			pull := panel.AnimateTo("pull", s.pull, ui.Animation{Duration: 300 * time.Millisecond})
-			panel.Translate(0, height*(1-progress)+pull)
-			panel.Children(func() {
-				handle := ui.Box(c.Key("sheet-grabber")).Height(24).Shrink(0).Center().Label(T("Close"))
-
-				a.mobileSheetPull(c, handle)
-				handle.Children(func() { ui.Box(c).Size(36, 4).Radius(2).Background(a.pal.faint.Alpha(.55)) })
-				ui.Column(c.Key(m.sheet)).Grow(1).MinHeight(0).Padding(0, 0, bottom, 0).Children(content)
+	progress := a.mobileOverlayProgress(&m.sheetMotion, m.sheetOpen.Get)
+	pull := ui.NewAnimated(0, ui.Animation{Duration: 300 * time.Millisecond})
+	m.sheetMotion.pull = 0
+	ui.Show(func() bool { return m.sheetOpen.Get() || progress.Get() > 0 }, func() {
+		ui.Overlay(func() {
+			ui.Shortcut(0, ui.KeyEscape, a.mobileBack)
+			ui.Shortcut(0, ui.KeyBack, a.mobileBack)
+			back := ui.Box().Key("mytide-sheet-scrim").Style(sty.Position(sty.Absolute), sty.Top(0), sty.Bottom(0), sty.Left(0), sty.Right(0),
+				sty.Background(sty.Transparent)).Modal().OnClick(func() { m.sheetOpen.Set(false) })
+			back.Children(func() {
+				ui.Box().Style(sty.Position(sty.Absolute), sty.Top(func() float32 { return c.SafeArea().Get().Top }), sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Background(func() sty.Color { return sty.RGBA(0, 0, 0, .52*progress.Get()) })).PassThrough(true)
+				h := func() float32 { size := c.Size().Get(); return min(size.Height*.86, height()*size.Height) }
+				panel := ui.Column().Key("mytide-sheet").Style(sty.Position(sty.Absolute), sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Height(h), sty.Overflow(sty.Clip),
+					sty.Background(a.pal.bg), sty.TextColor(a.pal.text), sty.Shadow(sty.BoxShadow{Y: -12, Blur: 44, Color: sty.RGBA(0, 0, 0, .28)}), sty.Radius(28, 28, 0, 0),
+					ui.LivePose(func() sty.Transform { return sty.Transform{Y: h()*(1-progress.Get()) + pull.Get()} })).OnClick(func() {})
+				panel.Children(func() {
+					handle := ui.Box().Key("sheet-grabber").Style(sty.Height(24), sty.NoShrink(true), sty.Align(sty.Center), sty.Justify(sty.Center)).Label(T("Close"))
+					a.mobileSheetDrag(handle, pull)
+					handle.Children(func() {
+						ui.Box().Style(sty.Width(36), sty.Height(4), sty.Radius(2), sty.Background(a.pal.faint.Alpha(.55)))
+					})
+					ui.Column().Style(sty.Grow(1), sty.MinHeight(0), sty.PaddingBottom(func() float32 { return c.SafeArea().Get().Bottom })).Children(func() {
+						ui.DynamicOn(m.sheetRev.Get, func(int) { content(pull) })
+					})
+				})
 			})
 		})
 	})
 }
 
-func (a *app) mobileSheetPull(c *ui.Context, handle ui.Element) {
-	s := &a.mobile.sheetMotion
-	handle.Draggable(nil, ui.DraggableOptions{Axis: ui.Vertical, Bounds: &ui.Rect{}, Rigid: true})
-	_, dy, held := handle.Dragged()
-	if held {
-		s.pull = max(float32(0), s.pull+dy)
-		c.AnimationFrame()
-	}
-	if _, _, ended := handle.DragEnded(); ended {
-		if s.pull > 80 {
-			a.mobile.sheetOpen = false
+func (a *app) mobileSheetDrag(handle ui.Element, pull *ui.Animated) {
+	var start float32
+	held := false
+	handle.Draggable(nil, ui.DraggableOptions{Axis: sty.Vertical, Bounds: &ui.Rect{}, Rigid: true})
+	handle.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				held = true
+				start = ev.Window.Y
+			}
+		case ui.PointerMove:
+			if held {
+				a.mobile.sheetMotion.pull = max(float32(0), ev.Window.Y-start)
+				pull.Jump(a.mobile.sheetMotion.pull)
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if !held {
+				return
+			}
+			held = false
+			if ev.Kind == ui.PointerRelease && a.mobile.sheetMotion.pull > 80 {
+				a.mobile.sheetOpen.Set(false)
+			}
+			a.mobile.sheetMotion.pull = 0
+			pull.Animate(0, ui.Animation{Duration: 300 * time.Millisecond})
 		}
-		s.pull = 0
-		c.AnimationFrame()
+	})
+}
+
+// Decorative motion follows the live low-overhead preference without remounting
+// its contents; an exact lyric boundary still updates the retained text.
+func (a *app) mobileAnimateTo(value func() float32, animation ui.Animation) *ui.Animated {
+	c := ui.Current()
+	v := ui.NewAnimated(ui.Untrack(value), animation)
+	type target struct {
+		value float32
+		still bool
 	}
-	if handle.PressCanceled() {
-		s.pull = 0
-		c.AnimationFrame()
-	}
+	ui.Watch(func() target {
+		a.settingsRev.Get()
+		return target{value(), a.lowOverhead() || c.Preferences().ReduceMotion}
+	}, func(to, _ target) {
+		if to.still {
+			v.Jump(to.value)
+		} else {
+			v.Animate(to.value, animation)
+		}
+	})
+	return v
 }

@@ -22,7 +22,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
-      android_revision: ${{ steps.version.outputs.android_revision }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,11 +39,17 @@ jobs:
               raise SystemExit('Invalid package version')
           if os.environ['RELEASE_TAG'] != 'v' + version:
               raise SystemExit('Run on the tag matching mygo.json: v' + version)
-          revision = pathlib.Path('scripts/mygo-android-revision.txt').read_text().strip()
-          if not re.fullmatch(r'[0-9a-f]{40}', revision):
-              raise SystemExit('Android MyGo must be pinned to a commit')
+          def mygo_version(path):
+              text = pathlib.Path(path).read_text()
+              match = re.search(r'^\s*(?:require\s+)?github\.com/egoist/mygo\s+(v\S+)', text, re.M)
+              if not match or re.search(r'^replace\s+github\.com/egoist/mygo\s+=>', text, re.M):
+                  raise SystemExit(f'{path} must pin the published MyGo module')
+              return match.group(1)
+          modules = ('go.mod', 'android.mod', 'internal/androidhelpers/go.mod')
+          if len({mygo_version(path) for path in modules}) != 1:
+              raise SystemExit('Desktop, Android and native helpers must use the same MyGo version')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f'version={version}\nandroid_revision={revision}\ntag=v{version}\n')
+              out.write(f'version={version}\ntag=v{version}\n')
 
   windows:
     needs: metadata
@@ -68,6 +73,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           go vet ./...
           if ($LASTEXITCODE -ne 0) { throw 'Vet failed' }
+          go tool mygo vet ./internal/app
+          if ($LASTEXITCODE -ne 0) { throw 'MyGo UI vet failed' }
+          go test -tags mytide_mobile ./internal/app -run '^TestMobile|^TestQueue|^TestWebDAVRetained' -count=1 -timeout 120s
+          if ($LASTEXITCODE -ne 0) { throw 'Mobile UI tests failed' }
       - name: Build Windows x64 Setup
         shell: pwsh
         run: |
@@ -144,16 +153,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.metadata.outputs.tag }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: egoist/mygo
-          ref: ${{ needs.metadata.outputs.android_revision }}
-          path: upstream/mygo
-          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: android.sum
+          cache-dependency-path: |
+            android.sum
+            internal/androidhelpers/go.sum
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

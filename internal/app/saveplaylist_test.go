@@ -21,8 +21,8 @@ func TestSavePlaylist(t *testing.T) {
 	a := editTestApp()
 	fake(a).save = func(id string, save bool) error { calls <- saveCall{id, save}; return nil }
 	a.playlists["30"] = &music.Playlist{ID: "30", Name: "华语经典", Tracks: a.playlists["10"].Tracks}
-	a.route = route{page: pagePlaylist, src: "fake", id: "30"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	a.route.Set(route{page: pagePlaylist, src: "fake", id: "30"})
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -43,8 +43,8 @@ func TestSavePlaylistGoesBack(t *testing.T) {
 	without(a, "isLiked")
 	fake(a).save = func(string, bool) error { return errors.New("offline") }
 	a.playlists["30"] = &music.Playlist{ID: "30", Name: "华语经典"}
-	a.route = route{page: pagePlaylist, src: "fake", id: "30"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	a.route.Set(route{page: pagePlaylist, src: "fake", id: "30"})
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -53,15 +53,15 @@ func TestSavePlaylistGoesBack(t *testing.T) {
 		t.Fatal("not saved at once")
 	}
 	runPost(t, ch)
-	if a.isSaved(a.playlists["30"]) || len(a.saved) != 1 || a.toast == "" {
-		t.Errorf("saved playlists are %+v, toast %q", a.saved, a.toast)
+	if a.isSaved(a.playlists["30"]) || len(a.saved) != 1 || a.toast.Get() == "" {
+		t.Errorf("saved playlists are %+v, toast %q", a.saved, a.toast.Get())
 	}
 }
 
 // The listener's own playlist offers no saving.
 func TestOwnPlaylistNotSavable(t *testing.T) {
 	a := editTestApp()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if _, ok := tt.Find("Save"); ok {
 		t.Error("offered to save the listener's own playlist")
@@ -75,7 +75,7 @@ func TestUnsavePlaylistFromSidebar(t *testing.T) {
 	a := editTestApp()
 	fake(a).save = func(id string, save bool) error { calls <- saveCall{id, save}; return nil }
 	a.playlists["20"] = &music.Playlist{ID: "20", Name: "飙升榜", Saved: true}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if err := tt.RightClick("飙升榜"); err != nil {
 		t.Fatal(err)

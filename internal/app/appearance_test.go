@@ -21,7 +21,7 @@ func TestAppearancePage(t *testing.T) {
 	if mobileShell {
 		w, h = 390, 844
 	}
-	tt := ui.NewTester(a.view, w, h)
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	settled(tt)
 	for _, text := range []string{"Appearance", "Stage", "Flow", "Steps", "Tilt", "Tempera", "Sparks", "Playback Effects", "Progress Wave", "Player Background"} {
 		if !tt.HasText(text) {
@@ -63,7 +63,7 @@ func TestAppearancePage(t *testing.T) {
 	}
 	// Scroll the expanded style gallery to bring its switch into the viewport.
 	if n, ok := tt.AccessByRole(ui.RoleSwitch, "Sparks"); ok && n.Bounds.Y > float32(h)-100 {
-		tt.Scroll(float32(w)*.7, float32(h)*.6, 0, n.Bounds.Y-float32(h)*.55)
+		tt.Scroll(ui.Point{X: float32(w) * .7, Y: float32(h) * .6}, 0, n.Bounds.Y-float32(h)*.55)
 		settled(tt)
 	}
 	clickSettingRole(t, tt, ui.RoleSwitch, "Sparks")
@@ -94,7 +94,7 @@ func TestBackdropPickerCards(t *testing.T) {
 	a.settings.Fog = true
 	a.settings.StageStyle = "tilt"
 	a.open(route{page: pageAppearance})
-	tt := ui.NewTester(a.view, 1280, 1020)
+	tt := ui.NewTester(a.view, float32(1280), float32(1020))
 	tt.SetDark(true)
 	settled(tt)
 	for _, style := range backdropStyles {

@@ -22,7 +22,7 @@ func TestFullScreenShortcutAndEscape(t *testing.T) {
 	w := &testFullscreenWindow{}
 	a.screen = w
 	a.pl.Cue([]music.Track{song("one", "One"), song("two", "Two")})
-	tt := ui.NewTester(a.view, 1280, 800)
+	tt := ui.NewTester(a.view, float32(1280), float32(800))
 	settled(tt)
 	tt.Key(ui.Alt, ui.KeyEnter)
 	if !w.on || w.calls != 1 {
@@ -38,18 +38,22 @@ func TestFullScreenShortcutAndEscape(t *testing.T) {
 	if !w.on {
 		t.Fatal("titlebar button did not enter full screen")
 	}
-	a.nowPlaying, a.queueOpen = true, true
+	{
+		mygoValue0, mygoValue1 := true, true
+		a.nowPlaying.Set(mygoValue0)
+		a.queueOpen.Set(mygoValue1)
+	}
 	settled(tt)
 	tt.Key(0, ui.KeyEscape)
-	if a.queueOpen || !w.on {
+	if a.queueOpen.Get() || !w.on {
 		t.Fatal("Escape did not dismiss queue first")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if w.on || !a.nowPlaying {
+	if w.on || !a.nowPlaying.Get() {
 		t.Fatal("Escape should leave full screen without leaving the song")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.nowPlaying {
+	if a.nowPlaying.Get() {
 		t.Fatal("normal Escape no longer closes now playing")
 	}
 	if a.pl.Current().ID != "one" || len(a.pl.Queue()) != 2 {

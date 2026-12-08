@@ -4,7 +4,7 @@ MYTide Android 最低要求 Android 9 / API 28。v0.4.1 发布包包含原生 he
 
 ## 构建与安装
 
-桌面使用 go.mod；Android 使用 android.mod 及 `scripts/mygo-android-revision.txt` 固定的 MyGo 源码。准备 Go、JDK、Android SDK/NDK 后，按 [README](../README.md#从源码构建) 构建。
+桌面使用 `go.mod`；Android 使用 `android.mod`，两者锁定同一已发布 MyGo 模块版本。Android 额外通过本地 replace 启用原生 helper 模块，无需检出 MyGo 源码。准备 Go、JDK、Android SDK/NDK 后，按 [README](../README.md#从源码构建) 构建。
 
 ```powershell
 ./scripts/build-android.ps1 -Architecture arm64

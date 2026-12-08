@@ -96,10 +96,11 @@ func TestHotkeySettingsEditing(t *testing.T) {
 	fakeHotkeys(t)
 	a := newTestApp()
 	a.settings.Hotkeys.Enabled = true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.settingsGroup(c, a.pal, settingsSection{id: "hotkeys", build: func(row settingsRow, block settingsBlock) { a.hotkeySettingsView(c, row, block) }}, T("Global shortcuts"), "")
-	}, 720, 700)
+		a.settingsGroup(a.pal, settingsSection{id: "hotkeys", build: func(row settingsRow, block settingsBlock) { a.hotkeySettingsView(row, block) }}, T("Global shortcuts"), "")
+	}, float32(720), float32(700))
 	tt.Frame()
 	clickSettingRole(t, tt, ui.RoleTextField, T("Play/Pause")+" · "+T("Shortcut"))
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -118,9 +119,9 @@ func TestHotkeySettingsFrames(t *testing.T) {
 	defer i18n.SetLanguage(i18n.English)
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
-		a.route = route{page: pageSettings}
-		a.settingsQuery = T("Global shortcuts")
-		tt := ui.NewTester(a.view, 900, 850)
+		a.route.Set(route{page: pageSettings})
+		a.settingsQuery.Set(T("Global shortcuts"))
+		tt := ui.NewTester(a.view, float32(900), float32(850))
 		tt.SetDark(dark)
 		settled(tt)
 		name := "hotkeys-light.png"
@@ -128,5 +129,40 @@ func TestHotkeySettingsFrames(t *testing.T) {
 			name = "hotkeys-dark.png"
 		}
 		saveFrame(t, dir, name, tt.Image())
+	}
+}
+
+func TestHotkeySettingsEnableResetAndFeedback(t *testing.T) {
+	fakeHotkeys(t)
+	a := newTestApp()
+	tt := ui.NewTester(func() {
+		a.settingsGroup(a.pal, settingsSection{id: "hotkeys", build: a.hotkeySettingsView}, T("Global shortcuts"), "")
+	}, 720, 900)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click(T("Enable global shortcuts")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	label := T("Play/Pause") + " · " + T("Shortcut")
+	clickSettingRole(t, tt, ui.RoleTextField, label)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Ctrl+Alt+F9")
+	if a.hotkeys.draft.Bindings["play"] != "Ctrl+Alt+F9" {
+		t.Fatal("enabling shortcuts did not enable the editor")
+	}
+	if err := tt.Click(T("Use suggested keys")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(T("Suggested keys loaded. Save to apply.")) {
+		t.Fatal("reset feedback did not update")
+	}
+	if err := tt.Click(T("Save shortcuts")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.Hotkeys.Bindings["play"] != "Ctrl+Alt+Space" || !tt.HasText(T("Keyboard shortcuts saved")) {
+		t.Fatal("reset keys or save feedback stayed stale")
 	}
 }

@@ -2,12 +2,12 @@ package app
 
 import (
 	"bytes"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"mygo-music/internal/lyrics"
 	"os"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
-	"mygo-music/internal/lyrics"
 )
 
 // Render through the real stage, not standalone sketches. Seeking away and
@@ -31,9 +31,9 @@ func TestKineticStageSeek(t *testing.T) {
 				if !wide {
 					height = 620
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Grow(1).Background(ui.Hex("#302828")).Children(func() { a.stage(c, &tr, ui.Hex("#edb27a")) })
-				}, width, height)
+				tt := ui.NewTester(func() {
+					ui.Column().Style(sty.Grow(1), sty.Background(sty.Hex("#302828"))).Children(func() { a.stage(&tr, func() sty.Color { return sty.Hex("#edb27a") }) })
+				}, float32(width), float32(height))
 				render := func(ms int) []byte {
 					a.pl.Hold(time.Duration(ms) * time.Millisecond)
 					settled(tt)

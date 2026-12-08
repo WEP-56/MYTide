@@ -1,15 +1,14 @@
 package app
 
 import (
-	"fmt"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"math"
+	"mygo-music/internal/lyrics"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/egoist/mygo/ui"
-	"mygo-music/internal/lyrics"
 )
 
 type shotWord struct {
@@ -27,7 +26,7 @@ type lyricShot struct {
 	x0, y0, x1, y1        float32
 }
 
-func makeLyricShot(c *ui.Context, l *lyrics.Line, index int, w, h float32, tempera bool) lyricShot {
+func makeLyricShot(l *lyrics.Line, index int, w, h float32, tempera bool) lyricShot {
 	seed := float64(l.At.Milliseconds())
 	shot := lyricShot{kind: index % 4, secondary: -1}
 	if !tempera {
@@ -99,7 +98,7 @@ func makeLyricShot(c *ui.Context, l *lyrics.Line, index int, w, h float32, tempe
 			b.weight = 700
 		}
 		b.font = base * factor
-		b.w, _ = c.MeasureText(0, ui.Span{Text: b.text, Size: b.font, Weight: b.weight})
+		b.w = ui.ShapeText(b.text, sty.Of(sty.FontSize(b.font), sty.FontWeight(sty.Weight(b.weight))), 0).Width
 		b.h = b.font * 1.2
 		if !tempera && shot.kind == 2 && (i == shot.hero || i == shot.secondary) && strings.ContainsFunc(b.text, func(r rune) bool {
 			return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
@@ -268,15 +267,11 @@ type shotCache struct {
 	shot  lyricShot
 }
 
-func (a *app) posterScene(c *ui.Context, l *lyrics.Line, index int, pos time.Duration, w, h, fade float32, accent ui.Color) {
+func (a *app) posterScene(l *lyrics.Line, index int, pos time.Duration, w, h, fade float32, accent sty.Color, cache *shotCache) {
 	tempera := a.settings.stageStyle() == "tempera"
-	layer := stageLayer(c.Key(struct {
-		style string
-		line  int
-	}{a.settings.stageStyle(), index})).Opacity(fade)
-	cache := ui.Local(layer, "shot", func() shotCache { return shotCache{} })
+	layer := stageLayer().Style(sty.Opacity(fade))
 	if cache.l != l || cache.index != index || cache.w != w || cache.h != h {
-		*cache = shotCache{l, index, w, h, makeLyricShot(c, l, index, w, h, tempera)}
+		*cache = shotCache{l, index, w, h, makeLyricShot(l, index, w, h, tempera)}
 	}
 	shot := &cache.shot
 	if len(shot.words) == 0 {
@@ -286,13 +281,13 @@ func (a *app) posterScene(c *ui.Context, l *lyrics.Line, index int, pos time.Dur
 	frame := easeOutCubic((seconds(pos-l.At) + .18) / .4)
 	layer.Children(func() {
 		if tempera {
-			shot.collageFrame(c, cx, cy, frame, pos, accent)
+			shot.collageFrame(cx, cy, frame, pos, accent)
 		} else {
-			sonnetFrame(c, w, h, index, shot.kind, frame, accent)
+			sonnetFrame(w, h, index, shot.kind, frame, accent)
 		}
 		for i, b := range shot.words {
 			if tempera {
-				shot.temperaWord(c, i, b, cx, cy, pos, accent, a.settings.StageSparks)
+				shot.temperaWord(i, b, cx, cy, pos, accent, a.settings.StageSparks)
 				continue
 			}
 			since := seconds(pos-b.start) + .22
@@ -314,30 +309,30 @@ func (a *app) posterScene(c *ui.Context, l *lyrics.Line, index int, pos time.Dur
 				scale += .07 * glow
 			}
 			x, y := cx+b.x+(1-step)*b.dx, cy+b.y+(1-step)*b.dy
-			draw := func(k *ui.Context, text string, y float32) ui.Element {
-				el := stageInk(k, text, x, y, b.font, b.weight, b.w, ink).Scale(scale, scale).Opacity(op)
+			draw := func(text string, y float32) ui.Element {
+				el := stageInk(text, x, y, b.font, b.weight, b.w, ink).Style(sty.ScaleX(scale), sty.ScaleY(scale)).Style(sty.Opacity(op))
 				if glow > .02 {
-					el.TextShadow(0, 0, b.font*.3, accent.Alpha(glow))
+					el.Style(ui.TextShadow(0, 0, b.font*.3, accent.Alpha(glow)))
 				}
 				return el
 			}
 			var el ui.Element
 			if len(b.vertical) > 0 {
 				for j, ch := range b.vertical {
-					el = draw(c.Key([2]int{i, j}), ch, y+(float32(j)-float32(len(b.vertical)-1)/2)*b.font*1.1)
+					el = draw(ch, y+(float32(j)-float32(len(b.vertical)-1)/2)*b.font*1.1)
 				}
 			} else {
-				el = draw(c.Key(i), b.text, y)
+				el = draw(b.text, y)
 			}
 			if a.settings.StageSparks {
-				stageSparks(el, seconds(pos-b.start), float64(b.start.Milliseconds()), i == len(shot.words)-1, accent)
+				stageSparks(el, func() float32 { return seconds(pos - b.start) }, float64(b.start.Milliseconds()), i == len(shot.words)-1, func() sty.Color { return accent })
 			}
 		}
 	})
 }
-func sonnetFrame(c *ui.Context, w, h float32, index, kind int, progress float32, accent ui.Color) {
+func sonnetFrame(w, h float32, index, kind int, progress float32, accent sty.Color) {
 	px, py := min(w*.1, 96), min(h*.14, 92)
-	stageLayer(c.Key("frame")).Draw(func(p *ui.Painter, r ui.Rect) {
+	stageLayer().Draw(func(p *ui.Painter, r ui.Rect) {
 		for _, dx := range []float32{-1, 1} {
 			for _, dy := range []float32{-1, 1} {
 				x, y := r.X+px, r.Y+py
@@ -355,10 +350,10 @@ func sonnetFrame(c *ui.Context, w, h float32, index, kind int, progress float32,
 		}
 	})
 	names := [...]string{"POSTER BLOCK", "TRACK RIBBON", "EDITORIAL COL", "QUIET TABLEAU"}
-	ui.Text(c.Key("shot"), fmt.Sprintf("SHOT // %02d · %s", index+1, names[kind])).Absolute().Left(px + 30).Top(py - 6).NoWrap().FontSize(10).TextColor(accent.Alpha(.75 * progress))
+	ui.Textf("SHOT // %02d · %s", index+1, names[kind]).Key("shot").Style(sty.Position(sty.Absolute), sty.Left(px+30), sty.Top(py-6), sty.NoWrap(true), sty.FontSize(10), sty.TextColor(accent.Alpha(.75*progress)))
 }
-func (s *lyricShot) collageFrame(c *ui.Context, cx, cy, t float32, pos time.Duration, accent ui.Color) {
-	stageLayer(c.Key("collage")).Draw(func(p *ui.Painter, r ui.Rect) {
+func (s *lyricShot) collageFrame(cx, cy, t float32, pos time.Duration, accent sty.Color) {
+	stageLayer().Draw(func(p *ui.Painter, r ui.Rect) {
 		x, y := r.X+cx+s.x0-24, r.Y+cy+s.y0-18
 		w, h := s.x1-s.x0+48, s.y1-s.y0+36
 		mid := r.Y + cy
@@ -374,12 +369,12 @@ func (s *lyricShot) collageFrame(c *ui.Context, cx, cy, t float32, pos time.Dura
 			p.Fill(ui.Rect{X: x, Y: y, W: w * t, H: h * .48}, white.Alpha(.07), 6)
 			p.Line(x-12, mid, x-12+(w+24)*t, mid, 1.6, accent.Alpha(.75))
 		case 1:
-			p.Transform(ui.Rotation(-3), x+w/2, mid, func() {
+			p.Transform(ui.Rotation(-3).Around(x+w/2, mid), func() {
 				p.Fill(ui.Rect{X: x - 12, Y: mid - 22, W: (w + 24) * t, H: 44}, accent.Alpha(.19), 4)
 				p.Line(x-12, mid+22, x-12+(w+24)*t, mid+22, 2, accent.Alpha(.7))
 			})
 		case 2:
-			p.Stroke(ui.Rect{X: x, Y: y, W: w * t, H: h}, white.Alpha(.24), 12, 1.2)
+			p.Border(ui.Rect{X: x, Y: y, W: w * t, H: h}, white.Alpha(.24), 1.2, 12)
 			dots(x+w-66, y-8)
 		case 3:
 			p.Fill(ui.Rect{X: x, Y: y, W: 9, H: h * t}, accent.Alpha(.85), 2)
@@ -391,12 +386,12 @@ func (s *lyricShot) collageFrame(c *ui.Context, cx, cy, t float32, pos time.Dura
 			slab := ui.Rect{X: r.X + cx + hero.x - hero.w/2 - 12, Y: r.Y + cy + hero.y - hero.h/2 - 5, W: (hero.w + 24) * reveal, H: hero.h + 10}
 			p.Fill(slab, accent, 6)
 			if reveal > .95 {
-				p.Fill(ui.Rect{X: slab.X + slab.W - 8, Y: slab.Y + 4, W: 4, H: 4}, ui.Hex("#241c18"), 2)
+				p.Fill(ui.Rect{X: slab.X + slab.W - 8, Y: slab.Y + 4, W: 4, H: 4}, sty.Hex("#241c18"), 2)
 			}
 		}
 	})
 }
-func (s *lyricShot) temperaWord(c *ui.Context, i int, b shotWord, cx, cy float32, pos time.Duration, accent ui.Color, sparks bool) {
+func (s *lyricShot) temperaWord(i int, b shotWord, cx, cy float32, pos time.Duration, accent sty.Color, sparks bool) {
 	since := seconds(pos-b.start) + .16
 	if since <= 0 {
 		return
@@ -425,8 +420,8 @@ func (s *lyricShot) temperaWord(c *ui.Context, i int, b shotWord, cx, cy float32
 		scale = 1 + .68*max(0, travel)
 	}
 	op := clamp01(since / .1)
-	draw := func(k int, f float32, color ui.Color, alpha float32) ui.Element {
-		return stageInk(c.Key([2]int{i, k}), b.text, cx+b.x+dx*f*travel, cy+b.y+dy*f*travel, b.font, b.weight, b.w, color).Scale(scale, scale).Rotate(rot * f * travel).Opacity(alpha)
+	draw := func(k int, f float32, color sty.Color, alpha float32) ui.Element {
+		return stageInk(b.text, cx+b.x+dx*f*travel, cy+b.y+dy*f*travel, b.font, b.weight, b.w, color).Style(sty.ScaleX(scale), sty.ScaleY(scale)).Style(sty.Rotate(rot * f * travel)).Style(sty.Opacity(alpha))
 	}
 	if travel > .08 && b.entrance != 6 {
 		draw(1, .65, accent, op*travel*.22)
@@ -435,15 +430,15 @@ func (s *lyricShot) temperaWord(c *ui.Context, i int, b shotWord, cx, cy float32
 	ink := white.Alpha(.82)
 	active := pos >= b.start && pos <= b.end
 	if i == s.hero {
-		ink = ui.Hex("#14100d")
+		ink = sty.Hex("#14100d")
 	} else if active {
 		ink = white
 	}
 	el := draw(0, 1, ink, op)
 	if active && i != s.hero {
-		el.TextShadow(0, 0, b.font*.32, accent)
+		el.Style(ui.TextShadow(0, 0, b.font*.32, accent))
 	}
 	if sparks {
-		stageSparks(el, seconds(pos-b.start), float64(b.start.Milliseconds()), i == len(s.words)-1, accent)
+		stageSparks(el, func() float32 { return seconds(pos - b.start) }, float64(b.start.Milliseconds()), i == len(s.words)-1, func() sty.Color { return accent })
 	}
 }

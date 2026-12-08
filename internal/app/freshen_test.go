@@ -25,8 +25,8 @@ func TestReopenedPlaylistLoadsAnew(t *testing.T) {
 			song("3", "新歌", "某人"),
 		}}, nil
 	}
-	a.route = route{page: pageHome, src: "fake"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	a.route.Set(route{page: pageHome, src: "fake"})
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 
 	if err := tt.Click("通勤"); err != nil {
@@ -80,7 +80,7 @@ func TestRefocusLoadsPlaylistsAnew(t *testing.T) {
 	fake(a).playlist = func(id string) (*music.Playlist, error) {
 		return &music.Playlist{ID: id, Name: "通勤", Mine: true, Tracks: []music.Track{song("3", "新歌", "某人")}}, nil
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	tt.SetWindowActive(false)
 

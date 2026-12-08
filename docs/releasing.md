@@ -10,7 +10,7 @@
 
 新建的 0.x 和含后缀的版本标记为预发布；重发时保留已有 Release 的预发布状态并刷新发行说明。单个构建失败不会发布缺少平台的 Release；修复构建后可重跑工作流。手动触发可使用 main 上修正后的工作流，在 tag 输入框填写已存在的版本 tag；各构建仍检出该 tag 的源码并校验版本，避免为了修复 CI 改写 tag。
 
-Windows 使用 `go.mod` 锁定的 MyGo。Android 使用 `android.mod` 和 `scripts/mygo-android-revision.txt` 固定的 MyGo 提交；CI 自动检出到 `upstream/mygo`。不要将其替换为不固定的 main，以免重新构建同一 tag 得到不同依赖。
+Windows 和 macOS 使用 `go.mod`，Android 使用 `android.mod`，两者锁定同一已发布 MyGo 模块版本；CI 会检查版本一致。`android.mod` 仅额外启用本地原生 helper 模块，不再依赖 `upstream/mygo` 源码检出。更新框架时应同时更新两份模块清单及校验文件，保证同一 tag 的依赖可重建。
 
 ## Android 签名
 

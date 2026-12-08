@@ -25,17 +25,17 @@ func TestMobileNetworkAndArtworkSettings(t *testing.T) {
 				mobileSettled(tt)
 				return
 			}
-			tt.Scroll(200, 500, 0, 250)
+			tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 250)
 			mobileSettled(tt)
 		}
 		t.Fatalf("cannot reach %s", label)
 	}
 	click("Artwork Cache")
-	if a.mobile.title != T("Artwork Cache") || !a.mobile.sheetOpen {
+	if a.mobile.title != T("Artwork Cache") || !a.mobile.sheetOpen.Get() {
 		t.Fatal("artwork capacity choice not available")
 	}
 	click("128 MB")
-	if a.settings.ArtworkCacheMB != 128 || a.mobile.sheetOpen {
+	if a.settings.ArtworkCacheMB != 128 || a.mobile.sheetOpen.Get() {
 		t.Fatal("artwork capacity choice did not apply")
 	}
 	click("Clear Artwork Cache")
@@ -44,14 +44,26 @@ func TestMobileNetworkAndArtworkSettings(t *testing.T) {
 	}
 	click("Cancel")
 	click("Proxy")
-	if a.mobile.sheet != "proxy" || !a.mobile.sheetOpen {
+	if a.mobile.sheet != "proxy" || !a.mobile.sheetOpen.Get() {
 		t.Fatal("proxy editor not available")
 	}
-	// The draft is independent of persisted settings until Save is clicked.
-	a.proxyEdit.mode, a.proxyEdit.address = "custom", "10.0.2.2:7897"
+	// Selecting the mode mounts its address editor without committing the draft.
+	mode, ok := tt.AccessByRole(ui.RolePopUpButton, T("Proxy"))
+	if !ok {
+		t.Fatal("proxy mode control not available")
+	}
+	tt.ClickAt(mode.Bounds.Center())
 	mobileSettled(tt)
-	if _, ok := tt.Find(T("Proxy Address")); !ok {
+	click("Custom Proxy")
+	field, ok := tt.AccessByRole(ui.RoleTextField, T("Proxy Address"))
+	if !ok {
 		t.Fatal("custom address field not available")
+	}
+	tt.ClickAt(field.Bounds.Center())
+	tt.Type("10.0.2.2:7897")
+	mobileSettled(tt)
+	if a.settings.ProxyMode == "custom" || a.proxyEdit.address != "10.0.2.2:7897" {
+		t.Fatalf("editing did not keep the proxy draft independent: saved=%q draft=%q/%q", a.settings.ProxyMode, a.proxyEdit.mode, a.proxyEdit.address)
 	}
 	if dir := os.Getenv("MM_FRAMES"); dir != "" {
 		saveFrame(t, dir, "mobile-proxy-settings.png", tt.Image())

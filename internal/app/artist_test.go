@@ -21,8 +21,8 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 		Artist: music.Artist{ID: "12", Name: "乙"},
 		Tracks: []music.Track{{ID: "2", Name: "起风了", Artists: []music.Artist{{ID: "13", Name: "丙"}}, Duration: 200000}},
 	}}
-	tt := ui.NewTester(a.view, 1200, 800)
-	a.nowPlaying = true
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
+	a.nowPlaying.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -32,8 +32,8 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.nowPlaying || a.route != (route{page: pageArtist, src: "fake", id: "12"}) {
-		t.Fatalf("after the click: Now Playing open %v, page %+v", a.nowPlaying, a.route)
+	if a.nowPlaying.Peek() || a.route.Peek() != (route{page: pageArtist, src: "fake", id: "12"}) {
+		t.Fatalf("after the click: Now Playing open %v, page %+v", a.nowPlaying.Peek(), a.route.Peek())
 	}
 
 	tt.Advance(time.Second)
@@ -43,10 +43,10 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	if !ok {
 		t.Fatal("no artist in the row")
 	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
-	if a.route != (route{page: pageArtist, src: "fake", id: "13"}) {
-		t.Fatalf("a row's artist opened %+v", a.route)
+	if a.route.Peek() != (route{page: pageArtist, src: "fake", id: "13"}) {
+		t.Fatalf("a row's artist opened %+v", a.route.Peek())
 	}
 	if cur := a.pl.Current(); cur == nil || cur.ID != duet.ID {
 		t.Errorf("a click on a row's artist played %+v", cur)
@@ -55,8 +55,8 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	// Back goes to the artist before.
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
-	if a.route.id != "12" {
-		t.Errorf("back went to %+v", a.route)
+	if a.route.Peek().id != "12" {
+		t.Errorf("back went to %+v", a.route.Peek())
 	}
 }
 
@@ -70,7 +70,7 @@ func TestArtistAlbums(t *testing.T) {
 		Albums: []music.Album{{ID: "8", Name: "迷跡波"}},
 	}}
 	a.open(route{page: pageArtist, id: "12"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if _, ok := tt.Find("迷跡波"); ok {
 		t.Fatal("the albums show before their tab is chosen")
@@ -82,8 +82,8 @@ func TestArtistAlbums(t *testing.T) {
 	if err := tt.Click("迷跡波"); err != nil {
 		t.Fatal(err)
 	}
-	if a.route != (route{page: pageAlbum, src: "fake", id: "8"}) {
-		t.Fatalf("the album opened %+v", a.route)
+	if a.route.Peek() != (route{page: pageAlbum, src: "fake", id: "8"}) {
+		t.Fatalf("the album opened %+v", a.route.Peek())
 	}
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
@@ -103,7 +103,7 @@ func TestFollowArtist(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.artists["12"] = &artistData{page: &music.ArtistPage{Artist: music.Artist{ID: "12", Name: "乙"}}}
 	a.open(route{page: pageArtist, id: "12"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if err := tt.Click("Follow"); err != nil {
 		t.Fatal(err)

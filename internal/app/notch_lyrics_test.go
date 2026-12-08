@@ -32,7 +32,7 @@ func TestNotchShowsTheLyricsOnlyWhereAsked(t *testing.T) {
 		a.pl.Hold(5 * time.Second)
 		n.open = true
 
-		tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
+		tt := ui.NewTester(n.view, float32(int(n.winW)), float32(int(n.winH)))
 		for range 60 {
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()

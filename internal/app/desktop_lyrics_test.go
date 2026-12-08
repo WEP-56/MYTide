@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -36,6 +37,31 @@ func TestDesktopLyricsPlacementPreservesLockedPosition(t *testing.T) {
 	}
 }
 
+func TestDesktopLyricsColorWellFollowsTheme(t *testing.T) {
+	a := newTestApp()
+	a.settings.DesktopLyrics = true
+	tt := ui.NewTester(func() {
+		a.pal = appPalette
+		a.desktopLyricsSettings(func(title, _ string, build func()) {
+			if title == T("Played Color") {
+				build()
+			}
+		}, func(string, func()) {})
+	}, 300, 120)
+	defer tt.Close()
+	for _, test := range []struct {
+		dark bool
+		want string
+	}{{false, "#ea4f27"}, {true, "#ff6a42"}, {false, "#ea4f27"}} {
+		tt.SetDark(test.dark)
+		tt.Frame()
+		node, ok := tt.AccessByRole(ui.RoleColorWell, T("Played Color"))
+		if !ok || node.Value != test.want {
+			t.Fatalf("dark=%v: color picker value %q, want %q", test.dark, node.Value, test.want)
+		}
+	}
+}
+
 func TestDesktopLyricsLowOverheadBudget(t *testing.T) {
 	if mobileShell {
 		t.Skip("desktop feature")
@@ -48,7 +74,7 @@ func TestDesktopLyricsLowOverheadBudget(t *testing.T) {
 	d := &desktopLyrics{a: a}
 	d.sync()
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; d.view(c) }, 920, 80)
+	tt := ui.NewTester(func() { builds++; d.view() }, float32(920), float32(80))
 	settled(tt)
 	before := builds
 	for range 60 {
@@ -77,20 +103,20 @@ func TestDesktopLyricsAndProxyFrames(t *testing.T) {
 		a.pl.Hold(5 * time.Second)
 		d := &desktopLyrics{a: a}
 		d.sync()
-		tt := ui.NewTester(d.view, 720, barHeight(28, single))
+		tt := ui.NewTester(d.view, float32(720), float32(barHeight(28, single)))
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("desktop-lyrics-single-%v.png", single), tt.Image())
 	}
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
-		a.route = route{page: pageSettings}
-		a.settingsQuery = T("Network")
+		a.route.Set(route{page: pageSettings})
+		a.settingsQuery.Set(T("Network"))
 		a.proxyEdit = &proxyDraft{"custom", "127.0.0.1:7890"}
-		tt := ui.NewTester(a.view, 900, 850)
+		tt := ui.NewTester(a.view, float32(900), float32(850))
 		tt.SetDark(dark)
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("proxy-dark-%v.png", dark), tt.Image())
-		a.settingsQuery = T("Desktop Lyrics")
+		a.settingsQuery.Set(T("Desktop Lyrics"))
 		a.settings.DesktopLyrics = true
 		tt.Frame()
 		settled(tt)
@@ -165,7 +191,7 @@ func TestDesktopLyricsViewFollowsTheSong(t *testing.T) {
 	a.pl.Attach(out)
 	a.dlyr.sync()
 
-	tt := ui.NewTester(a.dlyr.view, desktopLyricsW, barHeight(a.settings.DesktopLyricsSize, false))
+	tt := ui.NewTester(a.dlyr.view, float32(desktopLyricsW), float32(barHeight(a.settings.DesktopLyricsSize, false)))
 	a.pl.Seek(1 * time.Second)
 	tt.Frame() // still in the intro
 	if tt.HasText("first line") || tt.HasText("second line") {
@@ -186,7 +212,7 @@ func TestDesktopLyricsViewFollowsTheSong(t *testing.T) {
 // A word sings from the color to come to the color sung: pending before it,
 // played after, and half way between at half way through.
 func TestDesktopLyricsWordColor(t *testing.T) {
-	played, pending := ui.Hex("#ff0000"), ui.Hex("#00ff00")
+	played, pending := sty.Hex("#ff0000"), sty.Hex("#00ff00")
 	start, end := 2*time.Second, 4*time.Second
 	if got := wordColor(played, pending, 1*time.Second, start, end); got != pending {
 		t.Fatalf("before the word: got %v", got)
@@ -248,7 +274,7 @@ func TestDesktopLyricsSingleLine(t *testing.T) {
 	a.pl.Attach(out)
 	a.dlyr.sync()
 
-	tt := ui.NewTester(a.dlyr.view, desktopLyricsW, barHeight(a.settings.DesktopLyricsSize, true))
+	tt := ui.NewTester(a.dlyr.view, float32(desktopLyricsW), float32(barHeight(a.settings.DesktopLyricsSize, true)))
 	a.pl.Seek(5 * time.Second)
 	tt.Frame() // the second line sings, alone
 	if !tt.HasText("second line") {

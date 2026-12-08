@@ -35,13 +35,13 @@ func TestSpaceAfterOpeningNowPlaying(t *testing.T) {
 	a.pl.Attach(out)
 	defer out.Close()
 
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	if err := tt.Click("Open Now Playing"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !a.nowPlaying {
+	if !a.nowPlaying.Get() {
 		t.Fatal("now playing did not open")
 	}
 	tt.Key(0, ui.KeySpace)

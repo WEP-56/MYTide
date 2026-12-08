@@ -14,18 +14,18 @@ import (
 func TestAppearanceInAppMenu(t *testing.T) {
 	i18n.SetLanguage(i18n.English)
 	a := newTestApp()
-	a.manageMenuOpen = true
+	a.manageMenuOpen.Set(true)
 	w, h := 1000, 760
 	if mobileShell {
 		w, h = 390, 844
 	}
-	tt := ui.NewTester(a.view, w, h)
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	settled(tt)
 	if err := tt.Click("Appearance"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
-	if a.route.page != pageAppearance {
-		t.Fatalf("the menu opened page %v", a.route.page)
+	if a.route.Get().page != pageAppearance {
+		t.Fatalf("the menu opened page %v", a.route.Get().page)
 	}
 }

@@ -19,7 +19,11 @@ func TestLowOverheadPreservesPreferencesAndControls(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.settings.LyricsStage, a.settings.StageSparks, a.settings.ProgressWave = true, true, true
 	a.settings.StageStyle, a.settings.Backdrop, a.settings.PlayerStyle = "tempera", "aurora", "vinyl"
-	a.npPane, a.nowPlaying = paneStage, true
+	{
+		mygoValue0, mygoValue1 := paneStage, true
+		a.npPane.Set(mygoValue0)
+		a.nowPlaying.Set(mygoValue1)
+	}
 	before := a.settings
 	a.settings.LowOverhead = true
 	a.applyLowOverhead()
@@ -35,7 +39,7 @@ func TestLowOverheadPreservesPreferencesAndControls(t *testing.T) {
 			t.Fatalf("missing playback control %s", label)
 		}
 	}
-	if a.effectivePane() != paneLyrics || a.npPane != paneStage {
+	if a.effectivePane() != paneLyrics || a.npPane.Get() != paneStage {
 		t.Fatal("stage preference was lost")
 	}
 	a.choosePane(paneStage)
@@ -44,7 +48,7 @@ func TestLowOverheadPreservesPreferencesAndControls(t *testing.T) {
 	}
 	a.choosePane(paneComments)
 	a.choosePane(paneLyrics)
-	if a.npPane != paneStage || !a.settings.LyricsStage {
+	if a.npPane.Get() != paneStage || !a.settings.LyricsStage {
 		t.Fatal("plain lyrics tab overwrote saved stage choice")
 	}
 	if a.backdropCache.canvas != nil || a.npCoverState.track != "" || a.npScrub.nextSample != (time.Time{}) {
@@ -61,19 +65,27 @@ func TestLowOverheadPreservesPreferencesAndControls(t *testing.T) {
 // FramePending. The held playback position keeps this independent of wall time.
 func TestLowOverheadBuildBudget(t *testing.T) {
 	a, tt, builds := playingApp()
-	a.nowPlaying, a.npPane = true, paneStage
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
 	a.pl.Hold(12 * time.Second)
 	settled(tt)
 	control := *builds
 	for range 60 {
 		tt.Advance(time.Second / 60)
 	}
-	if n := *builds - control; n < 20 {
-		t.Fatalf("control failed to exercise stage refresh: %d builds", n)
+	if n := *builds - control; n != 0 {
+		t.Fatalf("stage rebuilt the root %d times", n)
 	}
 	a.settings.LowOverhead, a.settings.ProgressWave = true, true
 	a.settings.Backdrop, a.settings.PlayerStyle = "fog", "cassette"
-	a.nowPlaying, a.npPane = true, paneStage
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
 	a.applyLowOverhead()
 	for _, pos := range []time.Duration{12 * time.Second, 18 * time.Second} {
 		a.pl.Hold(pos)
@@ -100,9 +112,9 @@ func TestLowOverheadBuildBudget(t *testing.T) {
 func TestLowOverheadSettingPersists(t *testing.T) {
 	a := newTestApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	a.route = route{page: pageSettings}
-	a.settingsQuery = T("Low overhead mode")
-	tt := ui.NewTester(a.view, 1000, 800)
+	a.route.Set(route{page: pageSettings})
+	a.settingsQuery.Set(T("Low overhead mode"))
+	tt := ui.NewTester(a.view, float32(1000), float32(800))
 	settled(tt)
 	onMainThread(func() { clickSettingRole(t, tt, ui.RoleSwitch, T("Low overhead mode")) })
 	if !a.settings.LowOverhead || a.pl.VisualizationEnabled() {
@@ -130,10 +142,14 @@ func TestLowOverheadFrames(t *testing.T) {
 	for _, width := range []int{720, 1280} {
 		a, _, _ := playingApp()
 		a.settings.LowOverhead = true
-		a.npPane, a.nowPlaying = paneStage, true
+		{
+			mygoValue0, mygoValue1 := paneStage, true
+			a.npPane.Set(mygoValue0)
+			a.nowPlaying.Set(mygoValue1)
+		}
 		a.pl.Hold(12 * time.Second)
 		a.applyLowOverhead()
-		tt := ui.NewTester(a.view, width, 800)
+		tt := ui.NewTester(a.view, float32(width), float32(800))
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("low-overhead-%d.png", width), tt.Image())
 	}
@@ -142,9 +158,9 @@ func TestLowOverheadFrames(t *testing.T) {
 		a.screen = &testFullscreenWindow{}
 		a.settings.LowOverhead = true
 		a.applyLowOverhead()
-		a.route = route{page: pageSettings}
-		a.settingsQuery = T("General")
-		tt := ui.NewTester(a.view, 720, 800)
+		a.route.Set(route{page: pageSettings})
+		a.settingsQuery.Set(T("General"))
+		tt := ui.NewTester(a.view, float32(720), float32(800))
 		tt.SetDark(dark)
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("general-settings-dark-%v.png", dark), tt.Image())

@@ -2,11 +2,11 @@ package app
 
 import (
 	"embed"
-	"math"
-	"sync"
-
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
+	"math"
+	"sync"
 )
 
 //go:embed backdrops/*.kage
@@ -64,14 +64,14 @@ func (a *app) selectBackdrop(i int) {
 	a.changed()
 }
 
-func (style backdropStyle) draw(p *ui.Painter, r ui.Rect, tint ui.Color, drift, bass, mid, treble float32) {
+func (style backdropStyle) draw(p *ui.Painter, r ui.Rect, tint sty.Color, drift, bass, mid, treble float32) {
 	if style.id == "fog" {
 		drawFog(p, r, tint, drift, bass)
 		return
 	}
 	deep, fog := fogColors(tint)
 	h, s, _ := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
-	a, b, glow := hsvColor(h, s*0.5, 0.76), hsvColor(h, s*0.5, 0.52), ui.RGB(230, 235, 245)
+	a, b, glow := hsvColor(h, s*0.5, 0.76), hsvColor(h, s*0.5, 0.52), sty.RGB(230, 235, 245)
 	if s > 0.12 {
 		s = min(max(s*1.3, 0.6), 0.85)
 		a = hsvColor(math.Mod(h+26, 360), min(s*0.78, 0.82), 0.78)

@@ -24,15 +24,15 @@ func TestAccountMyPage(t *testing.T) {
 		return &music.Browse{Title: "小明", ImageURL: "https://example.com/a.jpg", Description: "3 关注 · 5 粉丝\n你好",
 			Sections: []music.Section{{Title: "创建的歌单", Empty: "暂无公开歌单"}}}, nil
 	}
-	tt := ui.NewTester(a.view, 1000, 700)
+	tt := ui.NewTester(a.view, float32(1000), float32(700))
 	tt.Frame()
 
 	if err := tt.Click("小明"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if want := (route{page: pageBrowse, id: "user:1", src: "fake"}); a.route != want {
-		t.Fatalf("route %+v", a.route)
+	if want := (route{page: pageBrowse, id: "user:1", src: "fake"}); a.route.Get() != want {
+		t.Fatalf("route %+v", a.route.Get())
 	}
 	if got := wait(t, asked, "the page"); got != "user:1" {
 		t.Fatalf("asked for %q", got)
@@ -55,7 +55,7 @@ func TestAccountCardFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.account = &music.Account{ID: "1", Name: "小明"}
-		tt := ui.NewTester(a.view, 1000, 600)
+		tt := ui.NewTester(a.view, float32(1000), float32(600))
 		tt.SetDark(dark)
 		tt.Frame()
 		tt.Click("小明")

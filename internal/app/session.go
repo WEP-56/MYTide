@@ -50,7 +50,7 @@ func (a *app) saveBackgroundState() {
 	if a.pl == nil {
 		return
 	}
-	a.settings.Volume = a.volume
+	a.settings.Volume = a.volume.Get()
 	a.settings.save()
 	a.saveSession()
 }

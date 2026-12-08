@@ -220,7 +220,7 @@ func (a *app) finishListening(plan *syncPlan) {
 		a.dav.listeningFile = plan.listeningFile
 		// Never replace a nonempty queue or the page the listener is browsing.
 		// A new empty device may restore quietly, paused, after plugins arrived.
-		if a.pl.Current() == nil && !a.pl.Playing() && !a.pl.Loading() && a.route.page == pageHome && davsync.Digest(plan.listeningBefore) == davsync.Digest(a.listeningContent()) {
+		if a.pl.Current() == nil && !a.pl.Playing() && !a.pl.Loading() && a.route.Get().page == pageHome && davsync.Digest(plan.listeningBefore) == davsync.Digest(a.listeningContent()) {
 			a.restoreCloudListening()
 		}
 		return nil
@@ -230,6 +230,7 @@ func (a *app) finishListening(plan *syncPlan) {
 }
 
 func (a *app) restoreCloudListening() {
+	defer bump(a.externalRev)
 	l := a.dav.pendingListening
 	content, err := decodeListening(l)
 	if l == nil {
@@ -259,9 +260,9 @@ func (a *app) restoreCloudListening() {
 		a.activate(lib)
 		// Keep settings/cloud sync open; source-specific pages must not display the
 		// previous source's IDs with the restored source.
-		switch a.route.page {
+		switch a.route.Get().page {
 		case pageCloudSync, pageSettings, pagePlugins:
-			a.route.src = lib.id
+			a.route.Update(func(r route) route { r.src = lib.id; return r })
 		default:
 			a.open(route{page: pageHome, src: lib.id})
 		}

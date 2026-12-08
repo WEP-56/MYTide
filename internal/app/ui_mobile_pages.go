@@ -3,160 +3,164 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 	"strconv"
 )
 
-func (a *app) mobileListHeader(c *ui.Context, title, sub, url string, tracks []music.Track) {
-	ui.Column(c).Padding(0, 12, 12, 12).Gap(18).Children(func() {
-		ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-			a.coverSeeded(c, url, title, 320, 112, 26)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, title).FontSize(23).FontWeight(800).MaxLines(2).LineHeight(1.2)
-				ui.Text(c, i18n.Songs(len(tracks))+" · "+sub).FontSize(12.5).TextColor(a.pal.muted).MaxLines(2)
+func (a *app) mobileListHeader(title, sub, url string, tracks []music.Track) {
+	ui.Column().Style(sty.Padding(0, 12, 12, 12), sty.Gap(18)).Children(func() {
+		ui.Row().Style(sty.Gap(16), sty.Align(sty.Center)).Children(func() {
+			a.coverSeeded(url, title, 320, 112, 26)
+			ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(6)).Children(func() {
+				ui.Text(title).Style(sty.FontSize(23), sty.FontWeight(800), sty.MaxLines(2), sty.LineHeight(1.2))
+				ui.Text(i18n.Songs(len(tracks))+" · "+sub).Style(sty.FontSize(12.5), sty.TextColor(a.pal.muted), sty.MaxLines(2))
 			})
 		})
-		ui.Row(c).Gap(10).Children(func() {
-			if pillButton(c, iconPlay, T("Play All"), a.pal.accent, white).Height(40).Grow(1).Disabled(len(tracks) == 0).Clicked() {
+		ui.Row().Style(sty.Gap(10)).Children(func() {
+			pillButton(iconPlay, T("Play All"), a.pal.accent, white).Style(sty.Height(40), sty.Grow(1)).Disabled(len(tracks) == 0).OnClick(func() {
 				a.pl.PlayQueue(tracks, firstPlayable(tracks))
 				a.pl.SetOrigin(title)
-			}
-			if pillButton(c, iconShuffle, T("Shuffle"), a.pal.card2, a.pal.text).Height(40).Grow(1).Disabled(len(tracks) == 0).Clicked() {
+			})
+			pillButton(iconShuffle, T("Shuffle"), a.pal.card2, a.pal.text).Style(sty.Height(40), sty.Grow(1)).Disabled(len(tracks) == 0).OnClick(func() {
 				a.pl.PlayShuffled(tracks)
 				a.pl.SetOrigin(title)
-			}
+			})
 		})
 	})
 }
-func (a *app) mobileBrowse(c *ui.Context, page *music.Browse, pageID string, header func(*ui.Context)) {
-	ui.Scroll(c.Key(a.route)).Grow(1).TrackScroll(&a.pageScroll).Children(func() {
-		ui.Column(c).Padding(8, 20, 24, 20).Gap(18).Children(func() {
-			header(c)
+func (a *app) mobileBrowse(page *music.Browse, pageID string, header func()) {
+	ui.ScrollView().Key(a.route.Get()).Style(sty.Grow(1)).TrackScroll(a.pageScroll).Children(func() {
+		ui.Column().Style(sty.Padding(8, 20, 24, 20), sty.Gap(18)).Children(func() {
+			header()
 			for si := range page.Sections {
 				sec := &page.Sections[si]
 				if len(sec.Tracks) > 0 {
 					if si == 0 && pageID == "" {
-						a.mobileFeature(c, sec, pageID, si)
+						a.mobileFeature(sec, pageID, si)
 					} else {
-						ui.Row(c).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, sec.Title).FontSize(18).FontWeight(700).Grow(1).MinWidth(0)
+						ui.Row().Style(sty.Align(sty.Center)).Children(func() {
+							ui.Text(sec.Title).Style(sty.FontSize(18), sty.FontWeight(700), sty.Grow(1), sty.MinWidth(0))
 							if len(sec.Tracks) > 4 || sec.MorePage != "" {
-								if pillButton(c, nil, T("See All"), ui.Transparent, a.pal.muted).Clicked() {
+								pillButton(nil, T("See All"), sty.Transparent, a.pal.muted).OnClick(func() {
 									if sec.MorePage != "" {
 										a.open(route{page: pageBrowse, id: sec.MorePage})
 									} else {
 										a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(si)})
 									}
-								}
+								})
 							}
 						})
 						for i := 0; i < min(4, len(sec.Tracks)); i++ {
 							i := i
-							a.mobileSongRow(c.Key(sec.Tracks[i].ID), &sec.Tracks[i], func() { a.pl.PlayTrack(sec.Tracks, i); a.pl.SetOrigin(sec.Title) }, nil)
+							a.mobileSongRow(&sec.Tracks[i], func() { a.pl.PlayTrack(sec.Tracks, i); a.pl.SetOrigin(sec.Title) }, nil)
 						}
 					}
 				} else if sec.Title != "" {
-					ui.Text(c, sec.Title).FontSize(18).FontWeight(700)
+					ui.Text(sec.Title).Style(sty.FontSize(18), sty.FontWeight(700))
 				}
 				count := len(sec.Playlists) + len(sec.Albums) + len(sec.Artists) + len(sec.Links) + len(sec.Shows) + len(sec.Stations)
 				if count > 0 {
-					ui.ScrollHorizontal(c.Key(si)).Height(184).Children(func() {
-						ui.Row(c).Gap(14).Children(func() {
+					ui.ScrollView().Style(sty.Direction(sty.Horizontal), sty.Overflow(sty.ScrollX), sty.Height(184)).Key(si).Children(func() {
+						ui.Row().Style(sty.Gap(14)).Children(func() {
 							for i := range sec.Playlists {
 								pl := &sec.Playlists[i]
-								ui.Box(c.Key(pl.ID)).Width(132).Shrink(0).Children(func() { a.playlistCard(c, pl) })
+								ui.Box().Key(pl.ID).Style(sty.Width(132), sty.NoShrink(true)).Children(func() { a.playlistCard(pl) })
 							}
 							for i := range sec.Albums {
 								al := &sec.Albums[i]
-								ui.Box(c.Key(al.ID)).Width(132).Shrink(0).Children(func() {
-									if a.coverCard(c, al.Name, al.ImageURL, (&music.Track{Artists: al.Artists}).ArtistNames(), nil) {
+								ui.Box().Key(al.ID).Style(sty.Width(132), sty.NoShrink(true)).Children(func() {
+									a.coverCard(al.Name, al.ImageURL, (&music.Track{Artists: al.Artists}).ArtistNames(), nil, func() {
 										a.open(route{page: pageAlbum, id: al.ID})
-									}
+									})
 								})
 							}
 							for i := range sec.Artists {
 								ar := &sec.Artists[i]
-								ui.Box(c.Key(ar.ID)).Width(132).Shrink(0).Children(func() { a.artistCard(c, ar) })
+								ui.Box().Key(ar.ID).Style(sty.Width(132), sty.NoShrink(true)).Children(func() { a.artistCard(ar) })
 							}
 							for i := range sec.Links {
 								link := &sec.Links[i]
-								ui.Box(c.Key(link.Page)).Width(132).Shrink(0).Children(func() {
-									if a.coverCard(c, link.Title, link.ImageURL, link.Subtitle, nil) {
+								ui.Box().Key(link.Page).Style(sty.Width(132), sty.NoShrink(true)).Children(func() {
+									a.coverCard(link.Title, link.ImageURL, link.Subtitle, nil, func() {
 										a.open(route{page: pageBrowse, id: link.Page})
-									}
+									})
 								})
 							}
 							for i := range sec.Shows {
 								show := &sec.Shows[i]
-								ui.Box(c.Key(show.ID)).Width(132).Shrink(0).Children(func() { a.showCard(c, show) })
+								ui.Box().Key(show.ID).Style(sty.Width(132), sty.NoShrink(true)).Children(func() { a.showCard(show) })
 							}
 							for i := range sec.Stations {
 								station := &sec.Stations[i]
-								ui.Box(c.Key(station.ID)).Width(132).Shrink(0).Children(func() { a.stationCard(c, station) })
+								ui.Box().Key(station.ID).Style(sty.Width(132), sty.NoShrink(true)).Children(func() { a.stationCard(station) })
 							}
 						})
 					})
 				}
 				if count == 0 && len(sec.Tracks) == 0 && sec.Empty != "" {
-					ui.Text(c, sec.Empty).FontSize(13).TextColor(a.pal.muted)
+					ui.Text(sec.Empty).Style(sty.FontSize(13), sty.TextColor(a.pal.muted))
 				}
 			}
 		})
 	})
 }
-func (a *app) mobileFeature(c *ui.Context, sec *music.Section, pageID string, index int) {
+func (a *app) mobileFeature(sec *music.Section, pageID string, index int) {
+	c := ui.Current()
 	songs := sec.Tracks
 	if len(songs) == 0 {
 		return
 	}
-	card := ui.Box(c).Height(238).Radius(28).Clip().Background(ui.Hex("#f2b84b")).TextColor(ui.Hex("#282722"))
+	card := ui.Box().Style(sty.Height(238), sty.Radius(28), sty.Overflow(sty.Clip), sty.Background(sty.Hex("#f2b84b")), sty.TextColor(sty.Hex("#282722")))
 	card.Children(func() {
-		ui.Box(c).Absolute().Right(-38).Top(-36).Size(200, 200).Radius(100).Background(ui.Hex("#dfa335")).PassThrough()
+		ui.Box().Style(sty.Position(sty.Absolute), sty.Right(-38), sty.Top(-36), sty.Width(200), sty.Height(200), sty.Radius(100), sty.Background(sty.Hex("#dfa335"))).PassThrough(true)
 		for i := min(2, len(songs)-1); i >= 0; i-- {
 			i := i
-			ui.Box(c.Key(i)).Absolute().Right(float32(14+16*i)).Top(float32(32+8*i)).Size(100, 100).Rotate(float32(-8 * i)).PassThrough().Children(func() { a.coverSeeded(c, songs[i].Album.ImageURL, songs[i].ID, 240, 100, 22) })
+			ui.Box().Key(i).Style(sty.Position(sty.Absolute), sty.Right(float32(14+16*i)), sty.Top(float32(32+8*i)), sty.Width(100), sty.Height(100)).Style(sty.Rotate(float32(-8 * i))).PassThrough(true).Children(func() { a.coverSeeded(songs[i].Album.ImageURL, songs[i].ID, 240, 100, 22) })
 		}
-		ui.Column(c).Fill().Padding(22).Gap(8).Children(func() {
-			ui.Text(c, i18n.Today(c.Now())).FontSize(11).FontWeight(700)
-			ui.Text(c, sec.Title).FontSize(28).FontWeight(800).MaxWidthPercent(56).MaxLines(2)
-			ui.Text(c, sec.Subtitle).FontSize(12).MaxWidthPercent(55).MaxLines(2)
-			ui.Spacer(c)
-			ui.Row(c).Gap(8).Children(func() {
-				if pillButton(c, iconPlay, T("Play All"), white.Alpha(.4), ui.Hex("#282722")).Height(40).Clicked() {
+		ui.Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Padding(22), sty.Gap(8)).Children(func() {
+			ui.Text(i18n.Today(c.Now())).Style(sty.FontSize(11), sty.FontWeight(700))
+			ui.Text(sec.Title).Style(sty.FontSize(28), sty.FontWeight(800), sty.MaxWidth(sty.Percent(56)), sty.MaxLines(2))
+			ui.Text(sec.Subtitle).Style(sty.FontSize(12), sty.MaxWidth(sty.Percent(55)), sty.MaxLines(2))
+			ui.Spacer()
+			ui.Row().Style(sty.Gap(8)).Children(func() {
+				pillButton(iconPlay, T("Play All"), white.Alpha(.4), sty.Hex("#282722")).Style(sty.Height(40)).OnClick(func() {
 					a.pl.PlayQueue(songs, firstPlayable(songs))
 					a.pl.SetOrigin(sec.Title)
-				}
-				if iconButton(c, iconArrowRight, 20, ui.Hex("#282722"), T("See All")).Size(40, 40).Clicked() {
+				})
+				iconButton(iconArrowRight, 20, sty.Hex("#282722"), T("See All")).Style(sty.Width(40), sty.Height(40)).OnClick(func() {
 					a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(index)})
-				}
+				})
 			})
 		})
 	})
 }
-func (a *app) mobileSearchEmpty(c *ui.Context) {
+func (a *app) mobileSearchEmpty() {
 	p := a.pal
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(24, 20).Gap(18).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, T("Recent Searches")).FontSize(18).FontWeight(700).Grow(1)
-				if iconButton(c, iconTrash, 18, p.muted, T("Clear Search History")).Size(40, 40).Clicked() {
+	ui.ScrollView().Style(sty.Grow(1)).Children(func() {
+		ui.Column().Style(sty.Padding(24, 20), sty.Gap(18)).Children(func() {
+			ui.Row().Style(sty.Align(sty.Center)).Children(func() {
+				ui.Text(T("Recent Searches")).Style(sty.FontSize(18), sty.FontWeight(700), sty.Grow(1))
+				iconButton(iconTrash, 18, p.muted, T("Clear Search History")).Style(sty.Width(40), sty.Height(40)).OnClick(func() {
 					a.clearSearchHistory()
-				}
+				})
 			})
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				for _, q := range a.settings.SearchHistory {
-					q := q
-					if pillButton(c.Key(q), nil, q, p.card2, p.text).Height(34).Clicked() {
-						a.query = q
-						a.search(q)
+			ui.DynamicOn(a.settingsRev.Get, func(int) {
+				ui.Row().Style(sty.Wrap(true), sty.Gap(8)).Children(func() {
+					for _, q := range a.settings.SearchHistory {
+						q := q
+						pillButton(nil, q, p.card2, p.text).Style(sty.Height(34)).OnClick(func() {
+							a.query.Set(q)
+							a.search(q)
+						})
 					}
+				})
+				if len(a.settings.SearchHistory) == 0 {
+					ui.Text(T("Search songs, albums, artists")).Style(sty.FontSize(14), sty.TextColor(p.muted))
 				}
 			})
-			if len(a.settings.SearchHistory) == 0 {
-				ui.Text(c, T("Search songs, albums, artists")).FontSize(14).TextColor(p.muted)
-			}
 		})
 	})
 }

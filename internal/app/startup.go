@@ -44,7 +44,7 @@ func (a *app) setStartup(enabled bool) {
 		if err != nil {
 			log.Printf("start at login: %v", err)
 		}
-		a.toast = T("Couldn't update startup settings. Please try again.")
+		a.toast.Set(T("Couldn't update startup settings. Please try again."))
 	}
 	a.redraw()
 }

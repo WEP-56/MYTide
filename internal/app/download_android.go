@@ -17,7 +17,7 @@ func (a *app) saveDownload(song *player.Song, name string) (bool, error) {
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, name)
-	a.post(func() { a.toast = T("Downloading…") })
+	a.post(func() { a.toast.Set(T("Downloading…")) })
 	if err := song.SaveTo(path); err != nil {
 		return false, err
 	}

@@ -5,6 +5,7 @@ import "github.com/egoist/mygo/ui"
 func (a *app) lowOverhead() bool { return a.settings.LowOverhead }
 
 func (a *app) applyLowOverhead() {
+	defer bump(a.settingsRev)
 	on := a.lowOverhead()
 	if a.pl != nil {
 		a.pl.SetVisualizationEnabled(!on)
@@ -16,18 +17,18 @@ func (a *app) applyLowOverhead() {
 		a.backdropCache = backdropCache{}
 		a.npCoverState = coverState{}
 		a.dailySpin = spinState{}
-		a.lyricGlide = lyricGlide{}
 	}
 }
 
 func (a *app) effectivePane() int {
-	if a.lowOverhead() && a.npPane == paneStage {
+	if a.lowOverhead() && a.npPane.Get() == paneStage {
 		return paneLyrics
 	}
-	return a.npPane
+	return a.npPane.Get()
 }
 
-func (a *app) lowOverheadFrame(c *ui.Context) {
+func (a *app) lowOverheadFrame() {
+	c := ui.Current()
 	if a.lowOverhead() {
 		c.DisableAnimations()
 	}

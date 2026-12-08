@@ -35,7 +35,7 @@ func TestWebDAVListeningDoesNotReplaceActiveQueue(t *testing.T) {
 	b.pl.Hold(1000 * time.Millisecond)
 	c2 := c
 	c2.Device = davsync.NewEvent()
-	b.route = route{page: pageCloudSync, src: "fake"}
+	b.route.Set(route{page: pageCloudSync, src: "fake"})
 	before := b.route
 	if issues, err := runSyncTest(t, b, c2); err != nil || len(issues) > 0 {
 		t.Fatal(issues, err)
@@ -52,7 +52,7 @@ func TestWebDAVListeningDoesNotReplaceActiveQueue(t *testing.T) {
 	b.pl.Cue([]music.Track{localTrack})
 	ch := posts(b)
 	b.restoreCloudListening()
-	if b.pl.Current().ID != "cloud" || b.pl.Playing() || b.route.page != pageCloudSync {
+	if b.pl.Current().ID != "cloud" || b.pl.Playing() || b.route.Get().page != pageCloudSync {
 		t.Fatal("paused restore failed or navigated away")
 	}
 	until(t, ch, func() bool { return !b.dav.saving })

@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -15,11 +16,132 @@ import (
 	"mygo-music/internal/davsync"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/local"
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 	"mygo-music/internal/plugin"
 	assets "mygo-music/public"
 )
+
+func bump(s *ui.Signal[int]) {
+	if s != nil {
+		s.Set(s.Peek() + 1)
+	}
+}
+
+// playerState mirrors player.Player into reactive signals so views follow
+// playback changes without polling every frame.
+type playerState struct {
+	track     *ui.Signal[*music.Track]
+	playing   *ui.Signal[bool]
+	loading   *ui.Signal[bool]
+	ready     *ui.Signal[bool]
+	err       *ui.Signal[string]
+	shuffle   *ui.Signal[bool]
+	repeat    *ui.Signal[player.RepeatMode]
+	radio     *ui.Signal[string]
+	stream    *ui.Signal[*music.Stream]
+	lyricsRev *ui.Signal[int]
+	queueRev  *ui.Signal[int]
+	seekRev   *ui.Signal[int]
+	pos       *ui.Signal[time.Duration]
+	dur       *ui.Signal[time.Duration]
+	rev       *ui.Signal[int]
+
+	lastLyricsLen    int
+	lastLyricsLoaded bool
+	lastLyricsPtr    *lyrics.Line
+	lastQueueLen     int
+	lastAt           int
+	lastQueuePtr     *music.Track
+	lastOrder        []int
+	lastShuffle      bool
+	lastOrigin       string
+	lastRadio        string
+	lastSeekRev      int
+}
+
+func newPlayerState() playerState {
+	return playerState{
+		track: ui.NewSignalFunc[*music.Track](nil, func(a, b *music.Track) bool {
+			return (a == nil && b == nil) || sameTrack(a, b)
+		}),
+		playing:   ui.NewSignal(false),
+		loading:   ui.NewSignal(false),
+		ready:     ui.NewSignal(false),
+		err:       ui.NewSignal(""),
+		shuffle:   ui.NewSignal(false),
+		repeat:    ui.NewSignal(player.RepeatOff),
+		radio:     ui.NewSignal(""),
+		stream:    ui.NewSignal[*music.Stream](nil),
+		lyricsRev: ui.NewSignal(0),
+		queueRev:  ui.NewSignal(0),
+		seekRev:   ui.NewSignal(0),
+		pos:       ui.NewSignal(time.Duration(0)),
+		dur:       ui.NewSignal(time.Duration(0)),
+		rev:       ui.NewSignal(0),
+		lastAt:    -1,
+	}
+}
+
+func (a *app) syncPlayer() {
+	pl := a.pl
+	if pl == nil || a.ps.track == nil {
+		return
+	}
+	ps := &a.ps
+	prevTrack := ps.track.Peek()
+	prevPos := ps.pos.Peek()
+	tr := pl.Current()
+	ps.track.Set(tr)
+	ps.playing.Set(pl.Playing())
+	ps.loading.Set(pl.Loading())
+	ps.ready.Set(pl.Ready())
+	ps.err.Set(pl.Err())
+	ps.shuffle.Set(pl.Shuffle())
+	ps.repeat.Set(pl.Repeat())
+	ps.radio.Set(pl.Radio())
+	ps.stream.Set(pl.Stream())
+	pos := pl.Position()
+	ps.pos.Set(pos)
+	ps.dur.Set(pl.Duration())
+	seekGen := pl.SeekRev()
+	if pos != prevPos || seekGen != ps.lastSeekRev || !sameTrack(prevTrack, tr) {
+		ps.lastSeekRev = seekGen
+		bump(ps.seekRev)
+	}
+
+	lines, loaded := pl.Lyrics()
+	var lptr *lyrics.Line
+	if len(lines) > 0 {
+		lptr = &lines[0]
+	}
+	if len(lines) != ps.lastLyricsLen || loaded != ps.lastLyricsLoaded || lptr != ps.lastLyricsPtr {
+		ps.lastLyricsLen, ps.lastLyricsLoaded, ps.lastLyricsPtr = len(lines), loaded, lptr
+		bump(ps.lyricsRev)
+	}
+
+	q := pl.Queue()
+	order, at := pl.PlayOrder()
+	var qptr *music.Track
+	if len(q) > 0 {
+		qptr = &q[0]
+	}
+	// PlayOrder and Session expose the player's slices. Keep our own order
+	// snapshot so restoring or editing the same storage still refreshes rows.
+	orderChanged := !slices.Equal(order, ps.lastOrder)
+	origin, radio := pl.Origin(), pl.Radio()
+	if len(q) != ps.lastQueueLen || at != ps.lastAt || qptr != ps.lastQueuePtr || orderChanged || pl.Shuffle() != ps.lastShuffle || origin != ps.lastOrigin || radio != ps.lastRadio {
+		ps.lastQueueLen, ps.lastAt = len(q), at
+		ps.lastQueuePtr, ps.lastShuffle = qptr, pl.Shuffle()
+		ps.lastOrigin, ps.lastRadio = origin, radio
+		if orderChanged {
+			ps.lastOrder = append(ps.lastOrder[:0], order...)
+		}
+		bump(ps.queueRev)
+	}
+	bump(ps.rev)
+}
 
 type pageKind int
 
@@ -61,13 +183,18 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	structureRev *ui.Signal[int]
+	win          *mygo.Window
+	notch        *notch
+	tray         *mygo.Tray // the icon in the menu bar or notification area, while it shows
+	art          *artCache
+	pl           *player.Player
+	ps           playerState
+	pal          palette
+
 	pluginInventory *davsync.Inventory
-	win             *mygo.Window
-	notch           *notch
 	island          *musicIsland
 	startup         startupControl
-	tray            *mygo.Tray // the icon in the menu bar or notification area, while it shows
-	art             *artCache
 	imageCache      *music.ImageCache
 	developer       developerState
 	hotkeys         hotkeyState
@@ -75,14 +202,14 @@ type app struct {
 	dlyr            *desktopLyrics
 	screen          fullscreenWindow
 	displayRelease  func()
-	pl              *player.Player
-	pal             palette
 
 	// libs are the sources, the built-in one first, and what the app has of
 	// each. The active one's is embedded: a.mine is what the active source
 	// lists, and what comes back from a goroutine goes to the library it asked.
 	libs []*library
 	*library
+	libSig  *ui.Signal[*library]
+	libsRev *ui.Signal[int]
 	local   *local.Source // the built-in source, nil in tests that have none
 	plugins []*plugin.Plugin
 	headers *headerPlugins // the plugins on, for the headers of their pictures
@@ -98,86 +225,100 @@ type app struct {
 	// handing over the one it was started with first.
 	links []string
 
-	route              route
-	history            []route
-	forward            []route // the pages gone back from, the last first to go to
+	route      *ui.Signal[route]
+	history    []route
+	forward    []route // the pages gone back from, the last first to go to
+	historyRev *ui.Signal[int]
+
+	accountOpen *ui.Signal[bool] // the dropdown of the account row shows
+	signIn      signInDialog     // signing in to a source
+
 	signOutConfirm     signOutDialogState
-	manageMenuOpen     bool
-	queueTab           int
+	manageMenuOpen     *ui.Signal[bool]
+	queueTab           *ui.Signal[int]
 	npIdle             immersiveIdle
-	mobilePage         bool
-	mobileNav          bool
-	mobileSources      bool
+	mobilePage         *ui.Signal[bool]
+	mobileNav          *ui.Signal[bool]
+	mobileSources      *ui.Signal[bool]
 	mobileDX, mobileDY float32
 	mobile             mobileUI
-	signIn             signInDialog // signing in to a source
 	// signInPages are the windows of plugins' sign-in pages showing, by
 	// plugin. Main thread only.
 	signInPages map[string]*mygo.Window
 	// signInOver is the window the sign-in dialog is in, for a sign-in page
 	// to open over. Set on the main
 	// thread, read on the plugin's.
-	signInOver     *atomic.Pointer[mygo.Window]
-	naming         nameDialog                   // the name of a playlist asked for
-	deleting       deleteDialog                 // whether to delete a playlist, asked
-	toast          string                       // a message to show once
-	dailySpin      spinState                    // the record on the feature card
-	dailyBars      barState                     // the bars on its play button
-	settingText    map[string]*string           // the settings of sources, as being typed
-	settingEdits   map[string]*settingEdit      // pending typed-setting saves, main thread only
-	settingSaves   map[*library]<-chan struct{} // source save order, main thread only
-	settingPending map[string]*settingWrite     // last queued value per source/key
+	signInOver      *atomic.Pointer[mygo.Window]
+	naming          nameDialog                    // the name of a playlist asked for
+	deleting        deleteDialog                  // whether to delete a playlist, asked
+	toast           *ui.Signal[string]            // a message to show once
+	dailySpin       spinState                     // the record on the feature card
+	dailyBars       barState                      // the bars on its play button
+	settingText     map[string]*ui.Signal[string] // the settings of sources, as being typed
+	settingEdits    map[string]*settingEdit       // pending typed-setting saves, main thread only
+	settingSaves    map[*library]<-chan struct{}  // source save order, main thread only
+	settingPending  map[string]*settingWrite      // last queued value per source/key
+	settingEditsRev *ui.Signal[int]
 
-	trackList ui.ListState
 	// Where the page and the sidebar are scrolled, kept while Now Playing
 	// covers them, unbuilt.
-	pageScroll ui.ScrollState
-	navScroll  ui.ScrollState
-	scrolled   route // the page trackList and pageScroll are of
+	pageScroll     *ui.ScrollState
+	navScroll      *ui.ScrollState
+	pageBottomPad  *ui.Signal[float32] // extra bottom padding of the current scrollable page
+	scrolled       route               // the page pageScroll is of
+	settingsScroll *ui.ScrollState
 
-	mineCollapsed, savedCollapsed bool
-	navCollapsed                  bool
-	queueOpen                     bool
-	drawerList                    ui.ListState
-	homeMood                      string
-	libTab                        int
-	libSort                       int
-	libFilter                     string
-	libFilterBox                  ui.Handle
-	eqBands                       [5]int
-	eqPreset                      string
+	mineCollapsed  *ui.Signal[bool]
+	savedCollapsed *ui.Signal[bool]
 
-	query             string
-	searchBox         ui.Handle
-	settingsQuery     string // what's searched for in the settings
-	settingsSearchBox ui.Handle
+	query     *ui.Signal[string]
+	searchBox ui.Element
+
+	settingsPage      *ui.Signal[string] // the settings' page that shows
+	settingsQuery     *ui.Signal[string] // what's searched for in the settings
+	settingsSearchBox ui.Element
+	settingsUnderTop  bool // mirrored from settingsScroll for tests
 
 	suggestions suggestState // what the search field's query may be after
 
-	nowPlaying  bool
-	npOpen      bool    // Now Playing as it last showed: open or not
-	npT         float32 // how far open Now Playing last showed, 0 to 1
-	npShift     float32 // how far down it last showed, pulled
-	npPull      float32 // how far the pointer has pulled it down
-	npHeld      bool    // whether the pointer presses on it, to pull it
-	npPane      int     // paneLyrics, paneStage, paneComments, paneShow or paneCaptions
-	lyricScroll ui.ScrollState
-	lyricGlide  lyricGlide
+	nowPlaying  *ui.Signal[bool]
+	npOpen      bool                // Now Playing as it last showed: open or not
+	npT         *ui.Signal[float32] // how far open Now Playing last showed, 0 to 1
+	npShift     *ui.Signal[float32] // how far down it last showed, pulled
+	npPull      float32             // how far the pointer has pulled it down
+	npHeld      *ui.Signal[bool]    // whether the pointer presses on it, to pull it
+	npStill     *ui.Signal[bool]    // whether it comes and goes in place, sliding or fading, rather than out of the bar's cover
+	npFrom      ui.Rect             // the player bar's cover, which it grows out of
+	npPane      *ui.Signal[int]     // paneLyrics, paneQueue, paneStage, paneComments or paneShow
+	lyricScroll *ui.ScrollState
 	lyricAt     int
 	lyricTrack  string
-	comments    commentState
+	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
 
-	radioStarting string // the radio asked for its first songs, or ""
-	stationAt     int    // which of a few stations their switch has chosen
+	navCollapsed *ui.Signal[bool]
+	queueOpen    *ui.Signal[bool]
+	drawerList   *ui.ScrollState
+	homeMood     *ui.Signal[string]
+	libTab       *ui.Signal[int]
+	libSort      *ui.Signal[int]
+	libFilter    *ui.Signal[string]
+	libFilterBox ui.Element
+	eqBands      [5]int
+	eqPreset     string
 
-	volume     float64
-	volumeOpen bool // the volume popover of the player bar shows
+	comments commentState
+
+	radioStarting *ui.Signal[string] // the radio asked for its first songs, or ""
+	stationAt     *ui.Signal[int]    // which of a few stations their switch has chosen
+
+	volume     *ui.Signal[float64]
+	volumeOpen *ui.Signal[bool] // the volume popover of the player bar shows
 	mutedFrom  float64
 
 	rowBars barState
 	// underTop and underBottom say whether the page has content under its
 	// bars, which show their scroll edges then.
-	underTop, underBottom bool
+	underTop, underBottom *ui.Signal[bool]
 	barScrub              scrubState
 	npScrub               scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
@@ -187,11 +328,19 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
+	settings    settings
+	settingsRev *ui.Signal[int]
+	updaterRev  *ui.Signal[int]
+	localRev    *ui.Signal[int]
+	externalRev *ui.Signal[int]
+	settingsWin *mygo.Window
+	cacheUsed   *ui.Signal[int64] // the bytes the song cache takes, -1 until measured
+	updates     bool              // the update plugin is used (useUpdater)
+
+	likesQueued bool // askLikes is scheduled for the current frame
+
 	imageCacheUsed int64
 	imageCacheJobs []func()
-	settings       settings
-	cacheUsed      int64 // the bytes the song cache takes, -1 until measured
-	updates        bool  // the update plugin is used (useUpdater)
 
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept
@@ -202,11 +351,88 @@ type app struct {
 	postFn func(func())
 }
 
-// post runs fn on the main thread and redraws both windows. Without a
-// window, as in tests, it drops fn.
+// newApp initializes an app with all its reactive signals and scroll states.
+func newApp() *app {
+	a := &app{
+		imageCacheUsed:  -1,
+		manageMenuOpen:  ui.NewSignal(false),
+		queueTab:        ui.NewSignal(0),
+		mobilePage:      ui.NewSignal(false),
+		mobileNav:       ui.NewSignal(false),
+		mobileSources:   ui.NewSignal(false),
+		navCollapsed:    ui.NewSignal(false),
+		queueOpen:       ui.NewSignal(false),
+		drawerList:      ui.NewScrollState(),
+		homeMood:        ui.NewSignal(""),
+		libTab:          ui.NewSignal(0),
+		libSort:         ui.NewSignal(0),
+		libFilter:       ui.NewSignal(""),
+		externalRev:     ui.NewSignal(0),
+		pal:             appPalette,
+		ps:              newPlayerState(),
+		libSig:          ui.NewSignal[*library](nil),
+		libsRev:         ui.NewSignal(0),
+		route:           ui.NewSignal(route{}),
+		historyRev:      ui.NewSignal(0),
+		accountOpen:     ui.NewSignal(false),
+		signInOver:      new(atomic.Pointer[mygo.Window]),
+		toast:           ui.NewSignal(""),
+		settingText:     map[string]*ui.Signal[string]{},
+		settingEditsRev: ui.NewSignal(0),
+		pageScroll:      ui.NewScrollState(),
+		navScroll:       ui.NewScrollState(),
+		pageBottomPad:   ui.NewSignal(float32(32)),
+		settingsScroll:  ui.NewScrollState(),
+		mineCollapsed:   ui.NewSignal(false),
+		savedCollapsed:  ui.NewSignal(false),
+		query:           ui.NewSignal(""),
+		settingsPage:    ui.NewSignal(""),
+		settingsQuery:   ui.NewSignal(""),
+		nowPlaying:      ui.NewSignal(false),
+		npT:             ui.NewSignal(float32(0)),
+		npShift:         ui.NewSignal(float32(0)),
+		npHeld:          ui.NewSignal(false),
+		npStill:         ui.NewSignal(false),
+		npPane:          ui.NewSignal(0),
+		lyricScroll:     ui.NewScrollState(),
+		lyricAt:         -1,
+		queueAt:         -1,
+		radioStarting:   ui.NewSignal(""),
+		stationAt:       ui.NewSignal(0),
+		volume:          ui.NewSignal(0.8),
+		volumeOpen:      ui.NewSignal(false),
+		underTop:        ui.NewSignal(false),
+		underBottom:     ui.NewSignal(false),
+		settingsRev:     ui.NewSignal(0),
+		updaterRev:      ui.NewSignal(0),
+		localRev:        ui.NewSignal(0),
+		cacheUsed:       ui.NewSignal(int64(-1)),
+	}
+	a.signIn.open = ui.NewSignal(false)
+	a.signIn.rev = ui.NewSignal(0)
+	a.installer.init()
+	a.community.init()
+	a.captions.rev = ui.NewSignal(0)
+	a.naming.open = ui.NewSignal(false)
+	a.naming.name = ui.NewSignal("")
+	a.naming.rev = ui.NewSignal(0)
+	a.deleting.open = ui.NewSignal(false)
+	a.deleting.rev = ui.NewSignal(0)
+	a.comments.init()
+	a.suggestions.rev = ui.NewSignal(0)
+	a.barScrub.init()
+	a.npScrub.init()
+	a.npCoverState.init()
+	a.structureRev = ui.NewSignal(0)
+	a.mobile.init()
+	a.signOutConfirm.open = ui.NewSignal(false)
+	return a
+}
+
+// post runs fn on the main thread. Without a window, as in tests, it drops fn.
 func (a *app) post(fn func()) {
 	if a.postFn != nil {
-		a.postFn(fn)
+		a.postFn(func() { fn(); bump(a.externalRev) })
 		return
 	}
 	if a.win == nil {
@@ -214,11 +440,13 @@ func (a *app) post(fn func()) {
 	}
 	a.win.Update(func() {
 		fn()
-		a.redraw()
+		bump(a.externalRev)
 	})
 }
 
 func (a *app) redraw() {
+	bump(a.externalRev)
+	a.syncPlayer()
 	if a.island != nil && a.island.win != nil {
 		a.island.win.Invalidate()
 	}
@@ -285,9 +513,13 @@ func (a *app) makeSources() {
 	if lib := a.libOf(a.settings.Source); lib != nil {
 		a.library = lib
 	}
-	a.route = route{page: pageHome, src: a.library.id}
+	a.libSig.Set(a.library)
+	a.route.Set(route{page: pageHome, src: a.library.id})
 	a.local.OnChange(func() {
-		a.post(func() { a.libraryChanged(builtIn) })
+		a.post(func() {
+			bump(a.localRev)
+			a.libraryChanged(builtIn)
+		})
 	})
 }
 
@@ -312,6 +544,7 @@ func (a *app) enabledChanged() {
 		}
 		a.headers.set(on)
 	}
+	bump(a.libsRev)
 }
 
 // setPluginEnabled turns a plugin on or off. Off, it stops, its pages go, and if
@@ -367,13 +600,7 @@ func Run() error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	a := &app{
-		signInOver:     new(atomic.Pointer[mygo.Window]),
-		settingText:    map[string]*string{},
-		lyricAt:        -1,
-		cacheUsed:      -1,
-		imageCacheUsed: -1,
-	}
+	a := newApp()
 	defer a.releaseDisplay()
 	restoreLog := a.installDeveloperLog()
 	defer restoreLog()
@@ -382,22 +609,33 @@ func Run() error {
 		a.settings = loadSettings()
 		a.initStartup()
 		if err := a.settings.applyProxy(); err != nil {
-			a.toast = T("Saved proxy settings are invalid. Fix them in Settings and restart.")
+			a.toast.Set(T("Saved proxy settings are invalid. Fix them in Settings and restart."))
 		}
 		a.developer.logs.SetEnabled(a.settings.DeveloperLogging)
 		a.imageCache = newImageCache(a.settings.ArtworkCacheMB)
 		music.Images = a.imageCache
 		a.settings.applyAppearance()
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
-		a.npPane = a.lyricsPaneChosen()
-		if a.settings.PlayerStyle != "" && !a.lowOverhead() {
-			go retroBitmaps() // rendered before Now Playing first shows them
+		a.npPane.Set(a.lyricsPaneChosen())
+		if !a.lowOverhead() {
+			switch a.settings.PlayerStyle {
+			case "vinyl":
+				go vinylBitmaps() // rendered before Now Playing first shows it
+			case "cassette":
+				go cassetteBitmaps()
+			}
 		}
 		a.makeSources()
 		// Before the window: on Windows it lays out its content as it is
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
-		a.pl = player.New(a.post)
+		a.pl = player.New(func(fn func()) {
+			a.post(func() {
+				fn()
+				a.syncPlayer()
+			})
+		})
+		a.pl.OnState = a.syncPlayer
 		a.applyLowOverhead()
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
@@ -411,8 +649,8 @@ func Run() error {
 			a.syncMedia()
 		}
 		a.initMedia()
-		a.volume = a.settings.Volume
-		a.pl.SetVolume(a.volume)
+		a.volume.Set(a.settings.Volume)
+		a.pl.SetVolume(a.settings.Volume)
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Hidden:        runtime.GOOS == "windows" && mygo.App.WasOpenedAtLogin(),
 			Title:         mygo.App.Name(),
@@ -497,7 +735,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
-		a.settings.Volume = a.volume
+		a.settings.Volume = a.volume.Peek()
 		a.settings.save()
 		a.saveSession()
 	})

@@ -1,10 +1,10 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"hash/fnv"
 	"math"
-
-	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
 )
@@ -26,75 +26,75 @@ const (
 
 type tideArtPal struct {
 	kind   coverKind
-	bg     ui.Color
-	fg     ui.Color
-	accent ui.Color
-	deep   ui.Color
-	soft   ui.Color
-	c      [3]ui.Color
+	bg     sty.Color
+	fg     sty.Color
+	accent sty.Color
+	deep   sty.Color
+	soft   sty.Color
+	c      [3]sty.Color
 }
 
 var tideArtPals = []tideArtPal{
 	{
-		kind: kindHorizon, bg: ui.Hex("#1e2a47"), fg: ui.Hex("#f4efe6"),
-		accent: ui.Hex("#f2b84b"), deep: ui.Hex("#3c5a9e"), soft: ui.Hex("#8fa8e0"),
-		c: [3]ui.Color{ui.Hex("#f2b84b"), ui.Hex("#2e3f6b"), ui.Hex("#e8735a")},
+		kind: kindHorizon, bg: sty.Hex("#1e2a47"), fg: sty.Hex("#f4efe6"),
+		accent: sty.Hex("#f2b84b"), deep: sty.Hex("#3c5a9e"), soft: sty.Hex("#8fa8e0"),
+		c: [3]sty.Color{sty.Hex("#f2b84b"), sty.Hex("#2e3f6b"), sty.Hex("#e8735a")},
 	},
 	{
-		kind: kindWaves, bg: ui.Hex("#2f7f79"), fg: ui.Hex("#f7f1e3"),
-		accent: ui.Hex("#f08a6c"), deep: ui.Hex("#2f7f79"), soft: ui.Hex("#6fc3bb"),
-		c: [3]ui.Color{ui.Hex("#f1e3c8"), ui.Hex("#245f5b"), ui.Hex("#e8735a")},
+		kind: kindWaves, bg: sty.Hex("#2f7f79"), fg: sty.Hex("#f7f1e3"),
+		accent: sty.Hex("#f08a6c"), deep: sty.Hex("#2f7f79"), soft: sty.Hex("#6fc3bb"),
+		c: [3]sty.Color{sty.Hex("#f1e3c8"), sty.Hex("#245f5b"), sty.Hex("#e8735a")},
 	},
 	{
-		kind: kindArches, bg: ui.Hex("#c8553d"), fg: ui.Hex("#fbf0e2"),
-		accent: ui.Hex("#f5c16c"), deep: ui.Hex("#c8553d"), soft: ui.Hex("#f08a6c"),
-		c: [3]ui.Color{ui.Hex("#f5e6d0"), ui.Hex("#e58b5a"), ui.Hex("#8e3426")},
+		kind: kindArches, bg: sty.Hex("#c8553d"), fg: sty.Hex("#fbf0e2"),
+		accent: sty.Hex("#f5c16c"), deep: sty.Hex("#c8553d"), soft: sty.Hex("#f08a6c"),
+		c: [3]sty.Color{sty.Hex("#f5e6d0"), sty.Hex("#e58b5a"), sty.Hex("#8e3426")},
 	},
 	{
-		kind: kindMoon, bg: ui.Hex("#2b2540"), fg: ui.Hex("#f1ecfa"),
-		accent: ui.Hex("#b9a7e8"), deep: ui.Hex("#7058c4"), soft: ui.Hex("#b9a7e8"),
-		c: [3]ui.Color{ui.Hex("#b9a7e8"), ui.Hex("#f6e7a1"), ui.Hex("#4a3f6b")},
+		kind: kindMoon, bg: sty.Hex("#2b2540"), fg: sty.Hex("#f1ecfa"),
+		accent: sty.Hex("#b9a7e8"), deep: sty.Hex("#7058c4"), soft: sty.Hex("#b9a7e8"),
+		c: [3]sty.Color{sty.Hex("#b9a7e8"), sty.Hex("#f6e7a1"), sty.Hex("#4a3f6b")},
 	},
 	{
-		kind: kindLeaves, bg: ui.Hex("#3f6b4f"), fg: ui.Hex("#eef5e6"),
-		accent: ui.Hex("#f1b7b0"), deep: ui.Hex("#3f8a5c"), soft: ui.Hex("#8fd0a4"),
-		c: [3]ui.Color{ui.Hex("#cfe3c8"), ui.Hex("#f1b7b0"), ui.Hex("#2a4a37")},
+		kind: kindLeaves, bg: sty.Hex("#3f6b4f"), fg: sty.Hex("#eef5e6"),
+		accent: sty.Hex("#f1b7b0"), deep: sty.Hex("#3f8a5c"), soft: sty.Hex("#8fd0a4"),
+		c: [3]sty.Color{sty.Hex("#cfe3c8"), sty.Hex("#f1b7b0"), sty.Hex("#2a4a37")},
 	},
 	{
-		kind: kindDots, bg: ui.Hex("#dce6f2"), fg: ui.Hex("#1f2a3a"),
-		accent: ui.Hex("#4f78b3"), deep: ui.Hex("#4f78b3"), soft: ui.Hex("#8db3e8"),
-		c: [3]ui.Color{ui.Hex("#6c8ebf"), ui.Hex("#2f343b"), ui.Hex("#f4f8fc")},
+		kind: kindDots, bg: sty.Hex("#dce6f2"), fg: sty.Hex("#1f2a3a"),
+		accent: sty.Hex("#4f78b3"), deep: sty.Hex("#4f78b3"), soft: sty.Hex("#8db3e8"),
+		c: [3]sty.Color{sty.Hex("#6c8ebf"), sty.Hex("#2f343b"), sty.Hex("#f4f8fc")},
 	},
 	{
-		kind: kindStripes, bg: ui.Hex("#f0c15a"), fg: ui.Hex("#3a2616"),
-		accent: ui.Hex("#7a4b2a"), deep: ui.Hex("#c98a0f"), soft: ui.Hex("#f0c15a"),
-		c: [3]ui.Color{ui.Hex("#5a3b28"), ui.Hex("#f7e7c0"), ui.Hex("#d9893b")},
+		kind: kindStripes, bg: sty.Hex("#f0c15a"), fg: sty.Hex("#3a2616"),
+		accent: sty.Hex("#7a4b2a"), deep: sty.Hex("#c98a0f"), soft: sty.Hex("#f0c15a"),
+		c: [3]sty.Color{sty.Hex("#5a3b28"), sty.Hex("#f7e7c0"), sty.Hex("#d9893b")},
 	},
 	{
-		kind: kindBlocks, bg: ui.Hex("#1d1b24"), fg: ui.Hex("#f5f3f8"),
-		accent: ui.Hex("#d7f05a"), deep: ui.Hex("#d13f7c"), soft: ui.Hex("#f07aa8"),
-		c: [3]ui.Color{ui.Hex("#e85d8e"), ui.Hex("#d7f05a"), ui.Hex("#5b4fe0")},
+		kind: kindBlocks, bg: sty.Hex("#1d1b24"), fg: sty.Hex("#f5f3f8"),
+		accent: sty.Hex("#d7f05a"), deep: sty.Hex("#d13f7c"), soft: sty.Hex("#f07aa8"),
+		c: [3]sty.Color{sty.Hex("#e85d8e"), sty.Hex("#d7f05a"), sty.Hex("#5b4fe0")},
 	},
 	{
-		kind: kindPeaks, bg: ui.Hex("#8a9ba8"), fg: ui.Hex("#10202b"),
-		accent: ui.Hex("#c65a3a"), deep: ui.Hex("#c65a3a"), soft: ui.Hex("#f08e6c"),
-		c: [3]ui.Color{ui.Hex("#edefea"), ui.Hex("#c65a3a"), ui.Hex("#51636f")},
+		kind: kindPeaks, bg: sty.Hex("#8a9ba8"), fg: sty.Hex("#10202b"),
+		accent: sty.Hex("#c65a3a"), deep: sty.Hex("#c65a3a"), soft: sty.Hex("#f08e6c"),
+		c: [3]sty.Color{sty.Hex("#edefea"), sty.Hex("#c65a3a"), sty.Hex("#51636f")},
 	},
 	{
-		kind: kindRings, bg: ui.Hex("#edeae2"), fg: ui.Hex("#121212"),
-		accent: ui.Hex("#e4372b"), deep: ui.Hex("#e4372b"), soft: ui.Hex("#ff7468"),
-		c: [3]ui.Color{ui.Hex("#121212"), ui.Hex("#e4372b"), ui.Hex("#9a968c")},
+		kind: kindRings, bg: sty.Hex("#edeae2"), fg: sty.Hex("#121212"),
+		accent: sty.Hex("#e4372b"), deep: sty.Hex("#e4372b"), soft: sty.Hex("#ff7468"),
+		c: [3]sty.Color{sty.Hex("#121212"), sty.Hex("#e4372b"), sty.Hex("#9a968c")},
 	},
 }
 
 // playlistTones mirrors the pastel/dark-text tones of PLAYLISTS in React.
-var playlistTones = []struct{ tone, fg ui.Color }{
-	{ui.Hex("#f6e7be"), ui.Hex("#4b3315")},
-	{ui.Hex("#e9def2"), ui.Hex("#3b2c66")},
-	{ui.Hex("#dce9dc"), ui.Hex("#274b33")},
-	{ui.Hex("#f2dccb"), ui.Hex("#6a2e1e")},
-	{ui.Hex("#dad6ec"), ui.Hex("#2b2540")},
-	{ui.Hex("#cfeae6"), ui.Hex("#14504a")},
+var playlistTones = []struct{ tone, fg sty.Color }{
+	{sty.Hex("#f6e7be"), sty.Hex("#4b3315")},
+	{sty.Hex("#e9def2"), sty.Hex("#3b2c66")},
+	{sty.Hex("#dce9dc"), sty.Hex("#274b33")},
+	{sty.Hex("#f2dccb"), sty.Hex("#6a2e1e")},
+	{sty.Hex("#dad6ec"), sty.Hex("#2b2540")},
+	{sty.Hex("#cfeae6"), sty.Hex("#14504a")},
 }
 
 func seedHash(seed string) int {
@@ -118,7 +118,7 @@ func artPalByKind(k coverKind) tideArtPal {
 	return tideArtPals[idx]
 }
 
-func playlistColors(seed string, dark bool) (bg, fg ui.Color) {
+func playlistColors(seed string, dark bool) (bg, fg sty.Color) {
 	pt := playlistTones[seedHash(seed)%len(playlistTones)]
 	if dark {
 		return pt.fg, pt.tone
@@ -138,11 +138,11 @@ func drawCoverArt(p *ui.Painter, r ui.Rect, kind coverKind, pal tideArtPal, radi
 	px := func(x float32) float32 { return ox + x*s }
 	py := func(y float32) float32 { return oy + y*s }
 	ps := func(v float32) float32 { return v * s }
-	fillCircle := func(cx, cy, rad float32, col ui.Color) {
+	fillCircle := func(cx, cy, rad float32, col sty.Color) {
 		rr := ps(rad)
 		p.Fill(ui.Rect{X: px(cx) - rr, Y: py(cy) - rr, W: rr * 2, H: rr * 2}, col, rr)
 	}
-	waveFill := func(y float32, col ui.Color) {
+	waveFill := func(y float32, col sty.Color) {
 		var path ui.Path
 		path.MoveTo(px(0), py(y))
 		for seg := 0; seg < 4; seg++ {
@@ -176,7 +176,7 @@ func drawCoverArt(p *ui.Painter, r ui.Rect, kind coverKind, pal tideArtPal, radi
 			waveFill(70, pal.c[2])
 			waveFill(86, pal.c[0])
 		case kindArches:
-			arch := func(x, yTop, rad float32, col ui.Color) {
+			arch := func(x, yTop, rad float32, col sty.Color) {
 				p.Fill(ui.Rect{X: px(x), Y: py(yTop - rad), W: ps(rad * 2), H: ps(100 - (yTop - rad) + rad)}, col, ps(rad))
 			}
 			arch(10, 50, 40, pal.c[0])
@@ -249,7 +249,7 @@ func drawCoverArt(p *ui.Painter, r ui.Rect, kind coverKind, pal tideArtPal, radi
 			cx, cy := px(50), py(50)
 			for _, st := range []struct {
 				rad, w float32
-				col    ui.Color
+				col    sty.Color
 			}{
 				{41, 1.5, pal.c[0]},
 				{34, 3.0, pal.c[0]},
@@ -265,33 +265,33 @@ func drawCoverArt(p *ui.Painter, r ui.Rect, kind coverKind, pal tideArtPal, radi
 }
 
 // coverArtBox renders a pure geometric cover art square/box.
-func coverArtBox(c *ui.Context, kind coverKind, pal tideArtPal, radius float32) ui.Element {
-	return ui.Box(c).Radius(radius).Draw(func(p *ui.Painter, r ui.Rect) {
+func coverArtBox(kind coverKind, pal tideArtPal, radius float32) ui.Element {
+	return ui.Box().Style(sty.Radius(radius)).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawCoverArt(p, r, kind, pal, radius)
 	})
 }
 
 // coverSeeded renders a real bitmap cover when url is present, or geometric
 // vector art derived from seed while empty or failed.
-func (a *app) coverSeeded(c *ui.Context, url, seed string, px int, size, radius float32) ui.Element {
+func (a *app) coverSeeded(url, seed string, px int, size, radius float32) ui.Element {
 	if url != "" {
-		return a.cover(c, url, px, size, radius)
+		return a.cover(url, px, size, radius)
 	}
 	pal := artPalFor(seed)
-	return ui.Box(c).Size(size, size).Radius(radius).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	return ui.Box().Style(sty.Width(size), sty.Height(size), sty.Radius(radius), sty.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawCoverArt(p, r, pal.kind, pal, radius)
 	})
 }
 
 // coverFillSeeded fills its parent with a real cover image or deterministic
 // geometric cover art when url is empty.
-func (a *app) coverFillSeeded(c *ui.Context, url, seed string, px int, radius float32) {
+func (a *app) coverFillSeeded(url, seed string, px int, radius float32) {
 	if url != "" {
-		a.coverFill(c, url, px, radius)
+		a.coverFill(url, px, radius)
 		return
 	}
 	pal := artPalFor(seed)
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(sty.Position(sty.Absolute), sty.Top(0), sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Radius(radius)).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawCoverArt(p, r, pal.kind, pal, radius)
 	})
 }
@@ -299,7 +299,7 @@ func (a *app) coverFillSeeded(c *ui.Context, url, seed string, px int, radius fl
 // mosaicCover renders React's 2x2 Mosaic playlist cover when tracks provide
 // multiple distinct covers or fallback tiles; when the playlist has its own
 // cover URL and no loaded tracks, it displays that cover cleanly.
-func (a *app) mosaicCover(c *ui.Context, pl *music.Playlist, px int, radius float32) {
+func (a *app) mosaicCover(pl *music.Playlist, px int, radius float32) {
 	var urls, seeds []string
 	seen := map[string]bool{}
 	for i := range pl.Tracks {
@@ -318,7 +318,7 @@ func (a *app) mosaicCover(c *ui.Context, pl *music.Playlist, px int, radius floa
 		}
 	}
 	if len(urls) == 0 && pl.ImageURL != "" {
-		a.coverFill(c, pl.ImageURL, px, radius)
+		a.coverFill(pl.ImageURL, px, radius)
 		return
 	}
 	for len(urls) < 4 {
@@ -332,11 +332,11 @@ func (a *app) mosaicCover(c *ui.Context, pl *music.Playlist, px int, radius floa
 		}
 	}
 	cellR := max(4, radius*0.38)
-	ui.Grid(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Columns(2).Gap(3).Padding(3).Radius(radius).Background(a.pal.card2).Children(func() {
+	ui.Box().Style(sty.Position(sty.Absolute), sty.Top(0), sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Gap(3), sty.Padding(3), sty.Radius(radius), sty.Background(a.pal.card2)).Children(func() {
 		for i := range 4 {
 			u, sd := urls[i], seeds[i]
-			ui.Box(c.Key(i)).AspectRatio(1).Radius(cellR).Children(func() {
-				a.coverFillSeeded(c, u, sd, max(120, px/2), cellR)
+			ui.Box().Key(i).Style(sty.AspectRatio(1), sty.Radius(cellR)).Children(func() {
+				a.coverFillSeeded(u, sd, max(120, px/2), cellR)
 			})
 		}
 	})
@@ -356,15 +356,15 @@ func (a *app) currentArtPal() tideArtPal {
 		}
 		if art != nil && !art.failed && art.tint.A > 0 {
 			t := art.tint
-			bg := t.MixOklab(ui.Hex("#181715"), 0.58)
-			fg := ui.Hex("#f5f2ec")
-			acc := t.MixOklab(ui.Hex("#ffffff"), 0.22)
-			deep := t.MixOklab(ui.Hex("#1d1c19"), 0.18)
-			soft := t.MixOklab(ui.Hex("#ffffff"), 0.38)
+			bg := t.MixOklab(sty.Hex("#181715"), 0.58)
+			fg := sty.Hex("#f5f2ec")
+			acc := t.MixOklab(sty.Hex("#ffffff"), 0.22)
+			deep := t.MixOklab(sty.Hex("#1d1c19"), 0.18)
+			soft := t.MixOklab(sty.Hex("#ffffff"), 0.38)
 			return tideArtPal{
 				kind: kindHorizon, bg: bg, fg: fg,
 				accent: acc, deep: deep, soft: soft,
-				c: [3]ui.Color{acc, bg.MixOklab(white, 0.1), soft},
+				c: [3]sty.Color{acc, bg.MixOklab(white, 0.1), soft},
 			}
 		}
 	}
@@ -373,22 +373,22 @@ func (a *app) currentArtPal() tideArtPal {
 
 // emptyStateCard renders the rounded card with a CoverArt badge, bold title,
 // description and optional action from React's common.tsx EmptyState.
-func (a *app) emptyStateCard(c *ui.Context, kind coverKind, title, desc string, action func()) {
+func (a *app) emptyStateCard(kind coverKind, title, desc string, action func()) {
 	p := a.pal
 	pal := artPalByKind(kind)
-	card := ui.Column(c).Radius(32).Background(p.card).Padding(52, 24).AlignItems(ui.Center).Gap(6)
+	card := ui.Column().Style(sty.Radius(32), sty.Background(p.card), sty.Padding(52, 24), sty.Align(sty.Center), sty.Gap(6))
 	shadowSoft(card, p)
 	card.Children(func() {
-		badge := ui.Box(c).Size(96, 96).Radius(28).Margin(0, 0, 14, 0).Draw(func(pt *ui.Painter, r ui.Rect) {
+		badge := ui.Box().Style(sty.Width(96), sty.Height(96), sty.Radius(28), sty.Margin(0, 0, 14, 0)).Draw(func(pt *ui.Painter, r ui.Rect) {
 			drawCoverArt(pt, r, kind, pal, 28)
 		})
 		shadowLift(badge, p)
-		ui.Text(c, title).FontSize(18).FontWeight(700).TextAlign(ui.Center)
+		ui.Text(title).Style(sty.FontSize(18), sty.FontWeight(700), sty.TextAlign(sty.Center))
 		if desc != "" {
-			ui.Text(c, desc).FontSize(13.5).TextColor(p.muted).TextAlign(ui.Center).MaxWidth(360).LineHeight(1.5)
+			ui.Text(desc).Style(sty.FontSize(13.5), sty.TextColor(p.muted), sty.TextAlign(sty.Center), sty.MaxWidth(360), sty.LineHeight(1.5))
 		}
 		if action != nil {
-			ui.Row(c).Margin(14, 0, 0, 0).Gap(10).Justify(ui.Center).Children(action)
+			ui.Row().Style(sty.Margin(14, 0, 0, 0), sty.Gap(10), sty.Justify(sty.Center)).Children(action)
 		}
 	})
 }

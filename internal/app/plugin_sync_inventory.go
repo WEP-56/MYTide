@@ -31,10 +31,10 @@ func (a *app) detachPlugin(lib *library, p *plugin.Plugin) {
 	a.plugins = slices.DeleteFunc(a.plugins, func(q *plugin.Plugin) bool { return q == p })
 	a.enabledChanged()
 	if a.library == lib && len(a.libs) > 0 {
-		if a.route.page == pageCloudSync || a.route.page == pageSettings || a.route.page == pagePlugins {
+		if a.route.Get().page == pageCloudSync || a.route.Get().page == pageSettings || a.route.Get().page == pagePlugins {
 			a.activate(a.libs[0])
-			a.route.src = a.library.id
-			a.scrolled = a.route
+			a.route.Update(func(r route) route { r.src = a.library.id; return r })
+			a.scrolled = a.route.Get()
 		} else {
 			a.leaveSource()
 		}

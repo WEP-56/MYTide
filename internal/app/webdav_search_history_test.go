@@ -16,7 +16,7 @@ func TestMobileHistoryChipSearch(t *testing.T) {
 	asked := fakeSearch(a)
 	a.settings.SearchHistory = []string{"迷星叫", "壱雫空"}
 	a.open(route{page: pageSearch, src: a.library.id})
-	tt := ui.NewTester(a.view, 390, 844)
+	tt := ui.NewTester(a.view, float32(390), float32(844))
 	settled(tt)
 	select {
 	case req := <-asked:

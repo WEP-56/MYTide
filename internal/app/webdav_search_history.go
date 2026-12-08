@@ -29,7 +29,7 @@ func (a *app) keepSearchHistory(queries []string, query string, clear bool) {
 		}
 		if err != nil {
 			a.settings = previous
-			a.toast = T("Couldn't update search history")
+			a.toast.Set(T("Couldn't update search history"))
 			return
 		}
 		a.settings.SearchHistoryState = state
@@ -43,9 +43,10 @@ func (a *app) keepSearchHistory(queries []string, query string, clear bool) {
 	}
 	if err := a.settings.save(); err != nil {
 		a.settings = previous
-		a.toast = T("Couldn't save search history")
+		a.toast.Set(T("Couldn't save search history"))
 		return
 	}
+	bump(a.settingsRev)
 	if a.dav.config.SyncSearchHistory {
 		a.scheduleWebDAV()
 	}

@@ -28,8 +28,6 @@ try {
         Copy-Item -LiteralPath $from -Destination $to -Force
     }
     $mod = Join-Path $probe 'android.mod'
-    $upstream = (Join-Path $repo 'upstream/mygo').Replace('\','/')
-    (Get-Content -Raw $mod).Replace('./upstream/mygo', $upstream) | Set-Content $mod -Encoding utf8
     $configPath = Join-Path $probe 'mygo.json'
     $config = Get-Content -Raw $configPath | ConvertFrom-Json
     $config.identifier = 'app.mytide.protocolprobe'
@@ -58,6 +56,8 @@ try {
     $apk = Join-Path $output "android/mytide-protocol-probe-$($config.version).apk"
     Invoke-Checked 'adb' @('-s',$Device,'install','--no-incremental','-r',$apk)
     Invoke-Checked 'adb' @('-s',$Device,'shell','am','force-stop','app.mytide.protocolprobe')
+	# A fresh installation has not started its Activity or created files/ yet.
+	Invoke-Checked 'adb' @('-s',$Device,'shell','run-as','app.mytide.protocolprobe','mkdir','-p','files')
     Invoke-Checked 'adb' @('-s',$Device,'shell','run-as','app.mytide.protocolprobe','rm','-f','files/protocol-probe.json')
     # Install plugin payloads after the APK, proving they are not host-bundled.
     foreach ($name in @('echo','goecho','cppecho','sdk','libprobe_sdk','libprobe_math')) {

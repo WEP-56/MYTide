@@ -1,11 +1,11 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"net/url"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
@@ -30,7 +30,7 @@ func playingApp() (*app, *ui.Tester, *int) {
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(0)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1200, 800)
+	tt := ui.NewTester(func() { builds++; a.view() }, float32(1200), float32(800))
 	return a, tt, &builds
 }
 
@@ -44,7 +44,7 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	asked := 0
 	for range 60 {
 		tt.Advance(time.Second / 60)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			asked++
 			tt.Frame()
 		}
@@ -57,27 +57,35 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 // not change for a while: a frame log of the app (MYGO_FRAME_STATS) measures
 // the rest.
 func TestNowPlayingFrameBudget(t *testing.T) {
-	a, tt, _ := playingApp()
+	a, tt, builds := playingApp()
 	if n := framesAt(a, tt, 12*time.Second); n > 3 {
 		t.Errorf("a page under the player: %d frames a second", n)
 	}
 	// The queue drawer adds no continuous animation to the lyrics.
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	a.nowPlaying, a.npPane = true, paneLyrics
+	{
+		mygoValue0, mygoValue1 := true, paneLyrics
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
 	lyricsFrames := framesAt(a, tt, 12*time.Second)
-	a.queueOpen = true
+	a.queueOpen.Set(true)
 	if n := framesAt(a, tt, 12*time.Second); n > lyricsFrames+3 {
 		t.Errorf("the queue drawer, still: %d frames a second, the lyrics %d", n, lyricsFrames)
 	}
-	a.queueOpen = false
+	a.queueOpen.Set(false)
 	tt.SetPreferences(ui.Preferences{})
-	a.npPane = paneStage
+	a.npPane.Set(paneStage)
 	a.settings.StageSparks = true
 	for _, s := range stageStyles {
 		a.settings.StageStyle = s.id
+		bump(a.settingsRev)
 		if n := framesAt(a, tt, 18*time.Second); n > 12 {
 			t.Errorf("the stage between lines, in %s: %d frames a second", s.label, n)
 		}
+	}
+	if *builds != 1 {
+		t.Errorf("playback rebuilt the root view %d times", *builds)
 	}
 }
 
@@ -89,11 +97,11 @@ func TestHomeFrameBudget(t *testing.T) {
 		{Title: "For You", Tracks: []music.Track{song("1", "一"), song("2", "二")}},
 		{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}},
 	}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Error("Home asks for frames while idle")
 	}
 }
@@ -105,10 +113,12 @@ func TestBackdropFadeEnds(t *testing.T) {
 	// coverApp suppresses motion for gesture tests; here we want the fade.
 	tt.SetPreferences(ui.Preferences{})
 	a.settings.Fog = true
-	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
-	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
+	bump(a.settingsRev)
+	a.art.add(sized("a", 600)+"#backdrop", &artwork{tint: sty.RGB(200, 40, 40)})
+	a.art.add(sized("b", 600)+"#backdrop", &artwork{tint: sty.RGB(40, 40, 200)})
 	q := a.pl.Queue()
 	q[1].Album.ImageURL, q[2].Album.ImageURL = "a", "b"
+	a.syncPlayer()
 	tt.Frame()
 	a.pl.Next()
 	tt.Frame()
@@ -130,14 +140,19 @@ func TestRetroPlayerPausedFrameBudget(t *testing.T) {
 		a.settings.PlayerStyle = style.id
 		a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
 		a.pl.SetLyrics(nil)
-		a.pl.Seek(12 * time.Second) // cued, not playing
-		a.nowPlaying, a.npPane = true, paneLyrics
-		tt := ui.NewTester(a.view, 1200, 800)
+		a.pl.Seek(12 * time.Second)
+		{
+			mygoValue0, // cued, not playing
+				mygoValue1 := true, paneLyrics
+			a.nowPlaying.Set(mygoValue0)
+			a.npPane.Set(mygoValue1)
+		}
+		tt := ui.NewTester(a.view, float32(1200), float32(800))
 		settled(tt)
 		tt.Advance(2 * time.Second)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Errorf("%s paused: asks for frames", style.id)
 		}
 	}

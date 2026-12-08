@@ -7,7 +7,8 @@
 本次锁定 MyGo **v1.0.0-beta.6.0.20261208024955-df2f2314ea6b**，对应上游 commit
 `df2f2314ea6b991fc85db6022cad1ecb99b770cb`。该提交比 beta.6 tag 多三个已合入修复，
 包含 Windows 延迟帧下滚轮反向的修复。截至验证时上游尚无
-`v1.0.0` 正式版 tag，因此这是 1.0 预发布版迁移，MYTide 的应用版本仍为 `0.4.1`。
+`v1.0.0` 正式版 tag，因此这是 1.0 预发布版迁移。迁移阶段以 MYTide `0.4.1` 进行本地验收，
+合并后将应用全局版本升级为 `0.5.0` 发布。
 
 - `go.mod`、`android.mod` 和 Android helper 模块统一使用可下载的固定版本及校验和。
 - Android 不再依赖本地 `upstream/mygo` 检出；CI 检查三个模块的版本一致性。
@@ -49,7 +50,7 @@
   日志、旧版本复现及基准位于本地 `artifacts/mygo-migration/scroll-fix/`。
 
 2026-12-08，用户完成 Windows 各页面和交互的细致点击验收，未发现其它问题，确认本轮修复可合并到 `main`。
-Android 此前也已由用户手动验收通过。保留 `1.0` 分支用于追溯；本次不发布版本。
+Android 此前也已由用户手动验收通过。保留 `1.0` 分支用于追溯；验收后的改动随 `v0.5.0` 发布。
 
 ## 自动检查与构建
 
@@ -82,7 +83,7 @@ Android 在 `127.0.0.1:5555` 的 API 35 / x86_64 模拟器上验证：安装升�
 
 独立协议测试应用验证了 C/C++/Go helper、SDK 动态库及子进程、环境传递、错误退出码、未授权/撤销后拒绝和关闭进程。测试报告位于本地 `artifacts/android-process-result.json`。
 
-构建产物：
+迁移阶段的本地验证产物（`0.4.1`，不作为 `v0.5.0` 发布包）：
 
 - `build/windows-amd64/MYTide.exe`
 - `build/android-amd64/MYTide-0.4.1-android-amd64.apk`

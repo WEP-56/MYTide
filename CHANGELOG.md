@@ -1,5 +1,16 @@
 # MYTide changes
 
+## 0.5.0 — MyGo 1.0 migration and scrolling fixes
+
+- Migrate the desktop and Android interfaces to MyGo 1.0's retained UI, with local playback, lyrics and settings updates.
+- Pin the upstream Windows wheel fix to prevent lost notches and backward jumps while frames wait for the display.
+- Fix overlapping browse cards and list headers, and restore the centered desktop search field.
+- Virtualize desktop comments while preserving pagination, likes, drafts and scroll position.
+- Reduce repeated artwork work and audio visualization allocations; stop unnecessary animation work while paused or in low overhead mode.
+- Preserve mobile navigation, source switching, WebDAV forms, queue updates and auxiliary player windows through the migration.
+- Include the contributor's macOS desktop/notch lyric placement options, lyric transitions and app icon.
+- See [release notes](docs/releases/v0.5.0.md) and the [migration record](docs/mygo-1.0-migration.md) for validation details.
+
 ## 0.4.1 — Windows music island and Android plugin helpers
 
 - Add the Windows music island with attached or floating layouts, single-line lyrics, playback controls, solid color themes and explicit click-through behavior.

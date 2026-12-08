@@ -2,7 +2,7 @@
   "name": "MYTide",
   "identifier": "app.mytide.music",
   "slug": "mytide",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "icon": "public/icon.png",
   "publisher": "WEP-56",
   "license": "AGPL-3.0-only",

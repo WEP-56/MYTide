@@ -15,14 +15,15 @@ import (
 )
 
 func developerTester(a *app, width int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
+	return ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		for _, sec := range a.settingsSections(c, a.pal) {
+		for _, sec := range a.settingsSections(a.pal) {
 			if sec.id == "developer" {
-				a.settingsGroup(c, a.pal, sec, sec.title, "")
+				a.settingsGroup(a.pal, sec, sec.title, "")
 			}
 		}
-	}, width, 650)
+	}, float32(width), float32(650))
 }
 
 func TestDeveloperLogControls(t *testing.T) {
@@ -107,14 +108,15 @@ func TestDeveloperAndCacheFrames(t *testing.T) {
 			tt.SetDark(mode == "dark")
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("developer-%s-%d.png", mode, width), tt.Image())
-			cache := ui.NewTester(func(c *ui.Context) {
+			cache := ui.NewTester(func() {
+				c := ui.Current()
 				a.pal = paletteFor(c.Theme())
-				for _, sec := range a.settingsSections(c, a.pal) {
+				for _, sec := range a.settingsSections(a.pal) {
 					if sec.id == "cache" {
-						a.settingsGroup(c, a.pal, sec, sec.title, "")
+						a.settingsGroup(a.pal, sec, sec.title, "")
 					}
 				}
-			}, width, 500)
+			}, float32(width), float32(500))
 			cache.SetDark(mode == "dark")
 			settled(cache)
 			saveFrame(t, dir, fmt.Sprintf("cache-%s-%d.png", mode, width), cache.Image())

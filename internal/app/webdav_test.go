@@ -309,14 +309,14 @@ func TestWebDAVInstallsMissingWithoutNavigation(t *testing.T) {
 	}
 	a := newTestApp()
 	a.allLibs = append([]*library(nil), a.libs...)
-	a.route = route{page: pageCloudSync, src: a.library.id}
+	a.route.Set(route{page: pageCloudSync, src: a.library.id})
 	a.pl.Cue([]music.Track{song("1", "Keep playing")})
-	routeBefore := a.route
+	routeBefore := a.route.Get()
 	libBefore := a.library
 	if issues, err := runSyncTest(t, a, c); err != nil || len(issues) > 0 {
 		t.Fatalf("install: %v %v", issues, err)
 	}
-	if a.route != routeBefore || a.library != libBefore || a.installer.marked != "" {
+	if a.route.Get() != routeBefore || a.library != libBefore || a.installer.marked != "" {
 		t.Fatal("silent install changed navigation")
 	}
 	if len(a.plugins) != 1 {
@@ -356,7 +356,7 @@ func TestCloudSyncPage(t *testing.T) {
 	if mobileShell {
 		w, h = 390, 844
 	}
-	tt := ui.NewTester(a.view, w, h)
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	settled(tt)
 	if !tt.HasText(T("WebDAV server address")) || !tt.HasText(T("WebDAV username")) || !tt.HasText(T("WebDAV password")) {
 		t.Fatal("cloud sync fields missing")
@@ -443,7 +443,7 @@ func TestWebDAVFormClipboard(t *testing.T) {
 	if mobileShell {
 		w, h = 390, 844
 	}
-	tt := ui.NewTester(a.view, w, h)
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	settled(tt)
 	for _, field := range []struct {
 		label, value string
@@ -453,7 +453,7 @@ func TestWebDAVFormClipboard(t *testing.T) {
 		if !ok {
 			t.Fatal("no label", field.label)
 		}
-		tt.ClickAt(box.X+10, box.Y+box.H+24)
+		tt.ClickAt(ui.Point{X: box.X + 10, Y: box.Y + box.H + 24})
 		tt.Frame()
 		tt.SetClipboard(field.value)
 		tt.Key(ui.Cmd, ui.KeyV)

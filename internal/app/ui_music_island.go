@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
@@ -13,6 +14,7 @@ import (
 // musicIsland is independent of the Mac's camera housing. Its window stays
 // fixed during morphs; only the painted outline and its input region change.
 type musicIsland struct {
+	rev                    *ui.Signal[int]
 	a                      *app
 	win                    *mygo.Window
 	open, polling, blocked bool
@@ -100,7 +102,7 @@ func (n *musicIsland) apply() {
 		if n.visual.W > 0 {
 			setIslandWindowShape(n.win.NativeHandle(), n.visual, s.Attached, islandWindowScale(n.win.NativeHandle()))
 		}
-		n.win.Invalidate()
+		n.bump()
 	}
 	n.poll()
 }
@@ -186,13 +188,16 @@ func (n *musicIsland) poll() {
 		before := n.open
 		n.hover(now, islandContains(n.visual, x, y, s.Attached), islandContains(n.bridge, x, y, s.Attached), islandDragging(n.win.NativeHandle()))
 		if before != n.open {
-			n.win.Invalidate()
+			n.bump()
 		}
 	} else {
 		if n.win.IsVisible() {
 			n.win.Hide()
 		}
-		n.open = false
+		if n.open {
+			n.open = false
+			n.bump()
+		}
 		n.entered, n.left = time.Time{}, time.Time{}
 		n.bridge = ui.Rect{}
 	}
@@ -233,15 +238,15 @@ func (n *musicIsland) title(tr *music.Track) string {
 	return tr.Name
 }
 
-func (n *musicIsland) colors(themeDark bool) (bg, fg, dim ui.Color) {
+func (n *musicIsland) colors(themeDark bool) (bg, fg, dim sty.Color) {
 	s := n.a.settings.Island
 	dark := s.Theme == "dark" || s.Theme == "cover" || (s.Theme != "light" && themeDark)
 	if !dark {
-		return ui.RGB(245, 245, 247), ui.RGB(25, 25, 29), ui.RGBA(25, 25, 29, .58)
+		return sty.RGB(245, 245, 247), sty.RGB(25, 25, 29), sty.RGBA(25, 25, 29, .58)
 	}
-	bg = ui.RGB(20, 20, 23)
+	bg = sty.RGB(20, 20, 23)
 	if s.Attached {
-		bg = ui.RGB(0, 0, 0)
+		bg = sty.RGB(0, 0, 0)
 	}
 	if s.Theme == "cover" {
 		bg = bg.Mix(n.a.currentArtPal().accent, .20)
@@ -265,168 +270,221 @@ func islandRegions(r ui.Rect, attached bool, scale float64) []mygo.Rectangle {
 	return out
 }
 
-func (n *musicIsland) view(c *ui.Context) {
-	a, s := n.a, n.a.settings.Island.normalized()
-	a.lowOverheadFrame(c)
-	c.Root().Background(ui.Transparent)
-	tr := a.pl.Current()
-	title := n.title(tr)
-	titleW, _ := c.MeasureText(0, ui.Span{Text: title, Size: 12, Weight: 600})
-	compactW := float32(44) + titleW
-	if title != "" {
-		compactW += 12
+func (n *musicIsland) view() {
+	c := ui.Current()
+	a := n.a
+	n.init()
+	c.Root().Style(sty.Background(sty.Transparent))
+	a.watchPlaybackClock()
+	linesFn := func() []lyrics.Line { a.ps.lyricsRev.Get(); ls, _ := a.pl.Lyrics(); return ls }
+	cur := a.watchTimedIndex(linesFn, nil)
+	title := ui.NewMemo(func() string { cur.Get(); a.ps.track.Get(); a.settingsRev.Get(); return n.title(a.pl.Current()) })
+	type target struct {
+		w, h float32
+		open bool
 	}
-	if tr != nil && s.Visualizer {
-		compactW += 32
-	}
-	compactW = max(96, min(n.canvasW-48, compactW))
-	wantW, wantH := compactW, float32(32)
-	expandedW := min(float32(s.Width), n.canvasW-32)
-	if n.open {
-		wantW, wantH = expandedW, 188
-		if tr == nil {
-			wantH = 84
+	geometry := ui.NewMemo(func() target {
+		n.rev.Get()
+		a.settingsRev.Get()
+		tr := a.ps.track.Get()
+		s := a.settings.Island.normalized()
+		text := title.Get()
+		tw := ui.ShapeText(text, sty.Of(sty.FontSize(12), sty.FontWeight(600)), 0).Width
+		width := float32(44) + tw
+		if text != "" {
+			width += 12
 		}
-	}
-	stage := ui.Box(c).Fill()
-	// Wacisland's default spring: k=290, damping ratio=1-0.34.
-	motion := ui.Animation{Spring: ui.SpringOptions{Mass: 1, Stiffness: 290, Damping: 2 * .66 * math.Sqrt(290)}}
-	if a.lowOverhead() {
-		motion = ui.Animation{Duration: time.Millisecond}
-	}
-	w := max(1, stage.AnimateTo("width", wantW, motion))
-	h := max(1, stage.AnimateTo("height", wantH, motion))
-	open := stage.AnimateTo("open", b2f(n.open), motion)
-	r := ui.Rect{X: (n.canvasW - w) / 2, Y: 8, W: w, H: h}
-	if s.Attached {
-		r.Y = 0
-	}
-	scale := float64(1)
-	if n.win != nil {
-		scale = islandWindowScale(n.win.NativeHandle())
-	}
-	if r != n.visual || scale != n.clipScale || s.Attached != n.clipAttached {
-		n.visual = r
-		n.clipScale, n.clipAttached = scale, s.Attached
-		if n.win != nil {
-			setIslandWindowShape(n.win.NativeHandle(), r, s.Attached, scale)
+		if tr != nil && s.Visualizer {
+			width += 32
 		}
-	}
-	bg, fg, dim := n.colors(paletteFor(c.Theme()).dark)
-	stage.Draw(func(p *ui.Painter, _ ui.Rect) {
-		if s.Attached {
-			p.FillPath(shape(r.X+r.W/2, r.W, r.H, 12, min(h/2, 24)), bg)
-		} else {
-			p.Fill(r, bg, min(h/2, 24))
-		}
-	})
-	upperRadius := min(h/2, float32(24))
-	if s.Attached {
-		upperRadius = 0
-	}
-	ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(w, h).Radius(upperRadius, upperRadius, min(h/2, 24), min(h/2, 24)).Clip().TextColor(fg).Children(func() {
-		if open < .98 {
-			b := ui.ButtonBase(c.Key("island-expand")).Fill().Radius(16).FocusRing(false).Label(T("Expand Music Island"))
-			b.Opacity(max(0, 1-open*2)).Children(func() {
-				ui.Row(c).Fill().PaddingX(6).Gap(8).AlignItems(ui.Center).Children(func() {
-					n.cover(c, tr, 20)
-					if title != "" {
-						ui.Text(c, title).FontSize(12).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-					} else {
-						ui.Spacer(c)
-					}
-					if tr != nil && s.Visualizer {
-						n.spectrum(c, fg, 24, 16)
-					}
-				})
-			})
-			if b.Clicked() && !s.ClickThrough {
-				n.bridge, n.open = n.visual, true
+		width = max(96, min(n.canvasW-48, width))
+		h := float32(32)
+		if n.open {
+			width = min(float32(s.Width), n.canvasW-32)
+			h = 188
+			if tr == nil {
+				h = 84
 			}
 		}
-		if open > .02 {
-			ui.Column(c).Absolute().Left((w - expandedW) / 2).Top(0).Width(expandedW).Padding(16).Gap(8).Opacity(max(0, min(1, (open-.15)/.65))).Children(func() {
-				if tr == nil {
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).Gap(3).Children(func() {
-							ui.Text(c, "MYTide").FontSize(15).FontWeight(700)
-							ui.Text(c, T("Not Playing")).FontSize(12).TextColor(dim)
-						})
-						if iconButton(c.Key("island-home"), iconNote, 20, fg, T("Open")).Clicked() {
-							a.showMain()
-						}
-					})
-					return
-				}
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					b := ui.ButtonBase(c.Key("island-cover")).Size(48, 48).Radius(12).FocusRing(false).Label(T("Open Now Playing"))
-					b.Children(func() { n.cover(c, tr, 48) })
-					if b.Clicked() {
-						a.nowPlaying = true
-						a.showMain()
-						a.redraw()
-					}
-					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-						ui.Text(c, tr.Name).FontSize(14).FontWeight(700).SingleLine()
-						text := tr.ArtistNames()
-						if a.pl.Loading() {
-							text = T("Buffering…")
-						}
-						ui.Text(c, text).FontSize(12).TextColor(dim).SingleLine()
-					})
-					a.likeButton(c.Key("island-like"), tr, 16, dim)
-					if s.Visualizer {
-						n.spectrum(c, a.currentArtPal().accent, 22, 20)
-					}
-				})
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, clock(a.pl.Position())).FontSize(10).TextColor(dim).Width(30)
-					a.scrubber(c.Key("island-seek"), &n.scrub, fg.Alpha(.16), fg, 14, false).Grow(1)
-					ui.Text(c, clock(a.pl.Duration())).FontSize(10).TextColor(dim).Width(30).TextAlign(ui.End)
-				})
-				lines, loaded := a.pl.Lyrics()
-				line := T("Loading…")
-				if loaded {
-					line = T("No lyrics. Enjoy the music.")
-				}
-				if len(lines) > 0 {
-					line = islandLine(lines, a.pl.Position(), "♪")
-				}
-				ui.Row(c).Height(22).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, line).FontSize(12.5).TextColor(fg.Alpha(.8)).SingleLine().TextAlign(ui.Center).Grow(1).MinWidth(0)
-				})
-				a.transport(c, fg, dim, a.currentArtPal().accent, 20)
-			})
+		return target{width, h, n.open}
+	})
+	motion := ui.Animation{Spring: ui.SpringOptions{Mass: 1, Stiffness: 290, Damping: 2 * .66 * math.Sqrt(290)}}
+	wAnim := ui.NewAnimated(geometry.Peek().w, motion)
+	hAnim := ui.NewAnimated(geometry.Peek().h, motion)
+	openAnim := ui.NewAnimated(b2f(geometry.Peek().open), motion)
+	ui.Watch(geometry.Get, func(t, _ target) {
+		m := motion
+		if a.lowOverhead() {
+			m = ui.Animation{Duration: time.Millisecond}
+		}
+		wAnim.Animate(t.w, m)
+		hAnim.Animate(t.h, m)
+		openAnim.Animate(b2f(t.open), m)
+	})
+	rect := ui.NewMemo(func() ui.Rect {
+		n.rev.Get()
+		a.settingsRev.Get()
+		w, h := max(1, wAnim.Get()), max(1, hAnim.Get())
+		y := float32(8)
+		if a.settings.Island.Attached {
+			y = 0
+		}
+		return ui.Rect{X: (n.canvasW - w) / 2, Y: y, W: w, H: h}
+	})
+	ui.Watch(rect.Get, func(r, _ ui.Rect) {
+		scale := float64(1)
+		if n.win != nil {
+			scale = islandWindowScale(n.win.NativeHandle())
+		}
+		attached := a.settings.Island.Attached
+		if r != n.visual || scale != n.clipScale || attached != n.clipAttached {
+			n.visual = r
+			n.clipScale, n.clipAttached = scale, attached
+			if n.win != nil {
+				setIslandWindowShape(n.win.NativeHandle(), r, attached, scale)
+			}
 		}
 	})
-	if a.pl.Playing() {
-		c.After(100 * time.Millisecond)
-	}
-	a.syncWindows()
+	type colors struct{ bg, fg, dim sty.Color }
+	palette := ui.NewMemo(func() colors {
+		a.settingsRev.Get()
+		tr := a.ps.track.Get()
+		if tr != nil {
+			a.art.watch(sized(tr.Album.ImageURL, 400), false)
+		}
+		bg, fg, dim := n.colors(paletteFor(c.Theme()).dark)
+		return colors{bg, fg, dim}
+	})
+	stage := ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill))
+	ui.Effect(func() { rect.Get(); palette.Get(); stage.Repaint() })
+	stage.Draw(func(p *ui.Painter, _ ui.Rect) {
+		r := rect.Peek()
+		bg := palette.Peek().bg
+		if a.settings.Island.Attached {
+			p.FillPath(shape(r.X+r.W/2, r.W, r.H, 12, min(r.H/2, 24)), bg)
+		} else {
+			p.Fill(r, bg, min(r.H/2, 24))
+		}
+	})
+	ui.Box().Style(sty.Position(sty.Absolute), sty.Left(func() float32 { return rect.Get().X }), sty.Top(func() float32 { return rect.Get().Y }), sty.Width(func() float32 { return rect.Get().W }), sty.Height(func() float32 { return rect.Get().H }), sty.Overflow(sty.Clip), sty.TextColor(func() sty.Color { return palette.Get().fg }), sty.Dynamic(func() sty.Attr {
+		r := rect.Get()
+		rad := min(r.H/2, 24)
+		top := rad
+		if a.settings.Island.Attached {
+			top = 0
+		}
+		return sty.Radius(top, top, rad, rad)
+	})).Children(func() {
+		ui.Dynamic(func() {
+			a.settingsRev.Get()
+			s := a.settings.Island.normalized()
+			tr := a.ps.track.Get()
+			p := palette.Get()
+			ui.Show(func() bool { return openAnim.Get() < .98 }, func() {
+				b := ui.ButtonBase().Key("island-expand").Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Radius(16), ui.LiveOpacity(func() float32 { return max(0, 1-openAnim.Get()*2) })).FocusRing(false).Label(T("Expand Music Island"))
+				b.Children(func() {
+					ui.Row().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Padding(0, 6), sty.Gap(8), sty.Align(sty.Center)).Children(func() {
+						n.cover(tr, 20)
+						ui.Text(title.Get).Style(sty.FontSize(12), sty.FontWeight(600), sty.SingleLine(true), sty.Grow(1), sty.MinWidth(0))
+						if tr != nil && s.Visualizer {
+							n.spectrum(p.fg, 24, 16)
+						}
+					})
+				})
+				b.OnClick(func() {
+					if !s.ClickThrough {
+						n.bridge, n.open = n.visual, true
+						n.bump()
+					}
+				})
+			})
+			ui.Show(func() bool { return openAnim.Get() > .02 }, func() {
+				expandedW := min(float32(s.Width), n.canvasW-32)
+				ui.Column().Style(sty.Position(sty.Absolute), sty.Left(func() float32 { return (rect.Get().W - expandedW) / 2 }), sty.Top(0), sty.Width(expandedW), sty.Padding(16), sty.Gap(8), ui.LiveOpacity(func() float32 { return max(0, min(1, (openAnim.Get()-.15)/.65)) })).Children(func() {
+					if tr == nil {
+						ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+							ui.Column().Style(sty.Grow(1), sty.Gap(3)).Children(func() {
+								ui.Text("MYTide").Style(sty.FontSize(15), sty.FontWeight(700))
+								ui.Text(T("Not Playing")).Style(sty.FontSize(12), sty.TextColor(p.dim))
+							})
+							iconButton(iconNote, 20, p.fg, T("Open")).OnClick(a.showMain)
+						})
+						return
+					}
+					ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+						b := ui.ButtonBase().Key("island-cover").Style(sty.Width(48), sty.Height(48), sty.Radius(12)).FocusRing(false).Label(T("Open Now Playing"))
+						b.Children(func() { n.cover(tr, 48) })
+						b.OnClick(func() { a.nowPlaying.Set(true); a.showMain() })
+						ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(4)).Children(func() {
+							ui.Text(tr.Name).Style(sty.FontSize(14), sty.FontWeight(700), sty.SingleLine(true))
+							ui.Text(func() string {
+								if a.ps.loading.Get() {
+									return T("Buffering…")
+								}
+								return tr.ArtistNames()
+							}).Style(sty.FontSize(12), sty.TextColor(p.dim), sty.SingleLine(true))
+						})
+						a.likeButton(tr, 16, p.dim)
+						if s.Visualizer {
+							n.spectrum(a.currentArtPal().accent, 22, 20)
+						}
+					})
+					ui.Row().Style(sty.Gap(8), sty.Align(sty.Center)).Children(func() {
+						ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(sty.FontSize(10), sty.TextColor(p.dim), sty.Width(30))
+						a.scrubber(&n.scrub, p.fg.Alpha(.16), p.fg, 14, false).Style(sty.Grow(1))
+						ui.Text(func() string { return clock(a.ps.dur.Get()) }).Style(sty.FontSize(10), sty.TextColor(p.dim), sty.Width(30), sty.TextAlign(sty.End))
+					})
+					ui.Row().Style(sty.Height(22), sty.Align(sty.Center)).Children(func() {
+						ui.Text(func() string {
+							a.ps.lyricsRev.Get()
+							cur.Get()
+							ls, loaded := a.pl.Lyrics()
+							if len(ls) > 0 {
+								return islandLine(ls, a.pl.Position(), "♪")
+							}
+							if loaded {
+								return T("No lyrics. Enjoy the music.")
+							}
+							return T("Loading…")
+						}).Style(sty.FontSize(12.5), sty.TextColor(p.fg.Alpha(.8)), sty.SingleLine(true), sty.TextAlign(sty.Center), sty.Grow(1), sty.MinWidth(0))
+					})
+					a.transport(p.fg, p.dim, a.currentArtPal().accent, 20)
+				})
+			})
+		})
+	})
+	ui.Watch(a.ps.rev.Get, func(_, _ int) { a.syncWindows() })
 }
 
-func (n *musicIsland) cover(c *ui.Context, tr *music.Track, size float32) {
-	box := ui.Box(c).Size(size, size).Radius(size * .24).Background(white.Alpha(.12))
+func (n *musicIsland) cover(tr *music.Track, size float32) {
+	box := ui.Box().Style(sty.Width(size), sty.Height(size), sty.Radius(size*.24), sty.Background(white.Alpha(.12)))
 	if tr == nil {
-		box.Center().Children(func() { ui.Icon(c, iconNote).Size(size*.65, size*.65) })
+		box.Style(sty.Align(sty.Center), sty.Justify(sty.Center)).Children(func() { ui.Icon(iconNote).Style(sty.Width(size*.65), sty.Height(size*.65)) })
 		return
 	}
-	art := n.a.art.get(sized(tr.Album.ImageURL, 200), false)
-	in := artIn(box, bitmap(art))
-	box.Children(func() { artImage(c, bitmap(art), size*.24, in) })
+	box.Children(func() { n.a.cover(tr.Album.ImageURL, 200, size, size*.24) })
 }
 
-func (n *musicIsland) spectrum(c *ui.Context, color ui.Color, w, h float32) {
+func (n *musicIsland) spectrum(color sty.Color, w, h float32) {
 	if n.a.lowOverhead() {
-		ui.Icon(c, iconNote).Size(w, h).TextColor(color)
+		ui.Icon(iconNote).Style(sty.Width(w), sty.Height(h), sty.TextColor(color))
 		return
 	}
-	ui.Box(c).Size(w, h).Draw(func(p *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(sty.Width(w), sty.Height(h))
+	ui.Effect(func() { n.a.ps.playing.Get(); box.Repaint() })
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := n.a.pl.Levels()
 		n.bars.step(p.Now(), lv, live)
 		drawBars(p, r, &n.bars, 5, color, 2)
 		if live {
-			p.AnimationFrame()
+			p.AnimationFrameRate(24)
 		}
 	})
 }
+
+func (n *musicIsland) init() {
+	if n.rev == nil {
+		n.rev = ui.NewSignal(0)
+	}
+}
+func (n *musicIsland) bump() { n.init(); bump(n.rev) }

@@ -15,10 +15,14 @@ import (
 // choosing Flow goes back to the classic.
 func TestStageStyleMenu(t *testing.T) {
 	a, tt, _ := playingApp()
-	a.nowPlaying, a.npPane = true, paneStage
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
 	a.pl.Seek(2 * time.Second)
-	tt.Move(600, 400)       // the pointer in the window shows the bar the menu is in
-	tt.Advance(time.Second) // Now Playing slides into place
+	tt.MoveTo(ui.Point{X: 600, Y: 400}) // the pointer in the window shows the bar the menu is in
+	tt.Advance(time.Second)             // Now Playing slides into place
 	for _, c := range []struct{ item, want string }{{"Steps", "partita"}, {"Tilt", "tilt"}, {"Claddagh", "claddagh"}, {"Fume", "fume"}, {"Sonnet", "sonnet"}, {"Tempera", "tempera"}, {"Flow", ""}} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -36,9 +40,13 @@ func TestStageStyleMenu(t *testing.T) {
 // The quick picker repaints even when paused, without changing lyric style.
 func TestStageBackdropMenu(t *testing.T) {
 	a, tt, _ := playingApp()
-	a.nowPlaying, a.npPane = true, paneStage
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
 	a.settings.StageStyle = "tilt"
-	tt.Move(600, 400)
+	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
 	for _, name := range []string{"Aurora Silk", "Nebula Drift", "Default Background"} {
 		if err := tt.Click("Stage Style"); err != nil {
@@ -62,10 +70,14 @@ func TestStageBackdropMenu(t *testing.T) {
 // the style.
 func TestStageSparksMenu(t *testing.T) {
 	a, tt, _ := playingApp()
-	a.nowPlaying, a.npPane = true, paneStage
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
 	a.settings.StageStyle = "tilt"
-	tt.Move(600, 400)       // the pointer in the window shows the bar the menu is in
-	tt.Advance(time.Second) // Now Playing slides into place
+	tt.MoveTo(ui.Point{X: 600, Y: 400}) // the pointer in the window shows the bar the menu is in
+	tt.Advance(time.Second)             // Now Playing slides into place
 	for _, want := range []bool{true, false} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -102,8 +114,12 @@ func TestTimedLyricsReachTheStage(t *testing.T) {
 	}
 
 	a.pl.Hold(2500 * time.Millisecond)
-	a.nowPlaying, a.npPane = true, paneStage
-	tt := ui.NewTester(a.view, 1200, 800)
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
 	for _, want := range []string{"hello ", "world", "你好世界", "the next line"} {

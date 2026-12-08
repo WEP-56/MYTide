@@ -7,6 +7,11 @@ The inherited sources remain under GNU AGPL version 3; see [LICENSE](LICENSE).
 Upstream snapshot: `a717245f18e773f27ffe9ee08b330dd101218515`.
 Original authors: egoist and the mygo-music contributors. Existing source notices are retained.
 
+The MyGo 1.0 migration also adapts retained UI, playback scheduling and FFT
+changes from upstream commits `3196f5f7b4b514e45f3eeb2f1f5f30f76d2884cb`
+and `916e356209a559edd182904cfc16e4ba7e9cf8cf`. These adaptations remain
+under GNU AGPL version 3 and preserve MYTide's platform interfaces and features.
+
 MYTide changes include the native interface and artwork, application identity,
 Windows file URL handling, responsive playback controls, immersive views,
 embedded settings, account navigation and the unified queue. Application updates
@@ -46,7 +51,7 @@ These adapted sources remain under GNU AGPL version 3.
 
 ## MyGo
 
-[MyGo](https://github.com/egoist/mygo) is used at v0.9.0 under the MIT license:
+[MyGo](https://github.com/egoist/mygo) is used at v1.0.0-beta.6 under the MIT license:
 
 ```text
 MIT License

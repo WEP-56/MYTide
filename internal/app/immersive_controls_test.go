@@ -14,7 +14,7 @@ func TestLongDurationPlayerBar(t *testing.T) {
 	for _, w := range []int{720, 880, 1280} {
 		a := newTestApp()
 		a.pl.Cue([]music.Track{{ID: "long", Source: "fake", Name: "Long podcast", Duration: 13847000}})
-		tt := ui.NewTester(a.view, w, 700)
+		tt := ui.NewTester(a.view, float32(w), float32(700))
 		settled(tt)
 		r, ok := tt.Find("230:47")
 		if !ok || r.H > 20 || r.W < timeLabelWidth(13847*time.Second)-1 {
@@ -28,9 +28,9 @@ func TestImmersiveToolbarIdle(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "Track")})
 	a.pl.SetLyrics(nil)
-	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1000, 700)
-	tt.Move(400, 300)
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, float32(1000), float32(700))
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	settled(tt)
 	if _, ok := tt.Find(T("Lyrics")); !ok {
 		t.Fatal("movement did not reveal icons")
@@ -42,12 +42,12 @@ func TestImmersiveToolbarIdle(t *testing.T) {
 	if _, ok := tt.Find(T("Lyrics")); ok {
 		t.Fatal("idle toolbar is still accessible")
 	}
-	tt.Move(401, 300)
+	tt.MoveTo(ui.Point{X: 401, Y: 300})
 	settled(tt)
 	if _, ok := tt.Find(T("Lyrics")); !ok {
 		t.Fatal("toolbar did not wake")
 	}
-	tt.Move(-10, -10)
+	tt.MoveTo(ui.Point{X: -10, Y: -10})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -61,11 +61,11 @@ func TestUnifiedQueueDrawer(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "Earlier"), song("2", "Current"), song("3", "Later")})
 	a.pl.Jump(1)
-	a.queueOpen = true
-	if !a.queueOpen || a.queueTab != 0 {
+	a.queueOpen.Set(true)
+	if !a.queueOpen.Get() || a.queueTab.Get() != 0 {
 		t.Fatal("queue did not route to drawer")
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	settled(tt)
 	if tt.HasText("Earlier") || !tt.HasText("Later") {
 		t.Fatal("pending contains history or misses upcoming track")
@@ -99,21 +99,21 @@ func TestImmersiveControlsFrames(t *testing.T) {
 	tracks[0].Duration = 13847000
 	a.pl.Cue(tracks)
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	settled(tt)
 	saveFrame(t, dir, "long-duration-player.png", tt.Image())
 	for _, width := range []int{720, 880} {
-		tt.SetSize(width, 580)
+		tt.Resize(float32(width), float32(580))
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("long-duration-%d.png", width), tt.Image())
 	}
-	tt.SetSize(1200, 800)
+	tt.Resize(float32(1200), float32(800))
 	settled(tt)
-	a.nowPlaying = true
-	tt.Move(400, 300)
+	a.nowPlaying.Set(true)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	settled(tt)
 	saveFrame(t, dir, "immersive-icons.png", tt.Image())
-	a.queueOpen = true
+	a.queueOpen.Set(true)
 	settled(tt)
 	saveFrame(t, dir, "queue-pending.png", tt.Image())
 	tt.Click(T("Recommended"))
@@ -122,9 +122,9 @@ func TestImmersiveControlsFrames(t *testing.T) {
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "queue-recommended-dark.png", tt.Image())
-	a.queueOpen = false
+	a.queueOpen.Set(false)
 	a.choosePane(paneStage)
-	tt.Move(405, 300)
+	tt.MoveTo(ui.Point{X: 405, Y: 300})
 	settled(tt)
 	saveFrame(t, dir, "immersive-stage-icons.png", tt.Image())
 	tt.Advance(4 * time.Second)

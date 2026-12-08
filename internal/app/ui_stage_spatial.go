@@ -1,15 +1,14 @@
 package app
 
 import (
-	"fmt"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/go-text/typesetting/segmenter"
 	"math"
+	"mygo-music/internal/lyrics"
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/egoist/mygo/ui"
-	"github.com/go-text/typesetting/segmenter"
-	"mygo-music/internal/lyrics"
 )
 
 func spatialStage(id string) bool       { return id == "claddagh" || id == "fume" }
@@ -41,7 +40,7 @@ type stageBlock struct {
 	hero                    bool
 }
 
-func makeStageBlock(c *ui.Context, l *lyrics.Line, index int, w, h float32, ring bool) stageBlock {
+func makeStageBlock(l *lyrics.Line, index int, w, h float32, ring bool) stageBlock {
 	b := stageBlock{font: bounded(w*.044, 30, 52), weight: 600}
 	tracking := float32(.015)
 	if ring {
@@ -58,7 +57,7 @@ func makeStageBlock(c *ui.Context, l *lyrics.Line, index int, w, h float32, ring
 		gs := graphemes(word.Text)
 		dur := max(word.End-word.Start, 50*time.Millisecond)
 		for i, g := range gs {
-			gw, _ := c.MeasureText(0, ui.Span{Text: g, Size: b.font, Weight: b.weight})
+			gw := ui.ShapeText(g, sty.Of(sty.FontSize(b.font), sty.FontWeight(sty.Weight(b.weight))), 0).Width
 			if strings.TrimSpace(g) == "" {
 				gw = b.font * .35
 			}
@@ -92,11 +91,11 @@ func (b stageBlock) focus(pos time.Duration) float32 {
 	}
 	return b.width / 2
 }
-func stageLayer(c *ui.Context) ui.Element {
-	return ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Clip().PassThrough()
+func stageLayer() ui.Element {
+	return ui.Box().Style(sty.Position(sty.Absolute), sty.Top(0), sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Overflow(sty.Clip)).PassThrough(true)
 }
-func stageInk(c *ui.Context, text string, x, y, size float32, weight int, width float32, color ui.Color) ui.Element {
-	return ui.Text(c, text).Absolute().Left(x - width/2 - 2).Top(y - size*.62).Width(width + 4).TextAlign(ui.Center).LineHeight(1.24).FontSize(size).FontWeight(weight).NoWrap().TextColor(color).PassThrough()
+func stageInk(text string, x, y, size float32, weight int, width float32, color sty.Color) ui.Element {
+	return ui.Text(text).Style(sty.Position(sty.Absolute), sty.Left(x-width/2-2), sty.Top(y-size*.62), sty.Width(width+4), sty.TextAlign(sty.Center), sty.LineHeight(1.24), sty.FontSize(size), sty.FontWeight(sty.Weight(weight)), sty.NoWrap(true), sty.TextColor(color)).PassThrough(true)
 }
 
 type blockSlot struct {
@@ -106,22 +105,21 @@ type blockSlot struct {
 	block stageBlock
 }
 
-func (a *app) spatialScene(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent ui.Color) {
+func (a *app) spatialScene(lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent sty.Color, slots *[5]blockSlot) {
 	ring := a.settings.stageStyle() == "claddagh"
-	scene := stageLayer(c.Key(a.settings.stageStyle()))
-	slots := ui.Local(scene, "blocks", func() [5]blockSlot { return [5]blockSlot{} })
+	scene := stageLayer()
 	block := func(i int) *stageBlock {
 		s := &slots[i%len(slots)]
 		if s.line != &lines[i] || s.index != i || s.w != w || s.h != h {
-			*s = blockSlot{&lines[i], i, w, h, makeStageBlock(c, &lines[i], i, w, h, ring)}
+			*s = blockSlot{&lines[i], i, w, h, makeStageBlock(&lines[i], i, w, h, ring)}
 		}
 		return &s.block
 	}
 	scene.Children(func() {
 		if ring {
-			a.claddagh(c, lines, cur, pos, w, h, accent, block)
+			a.claddagh(lines, cur, pos, w, h, accent, block)
 		} else {
-			a.fume(c, lines, cur, pos, w, h, accent, block)
+			a.fume(lines, cur, pos, w, h, accent, block)
 		}
 	})
 }
@@ -129,12 +127,12 @@ func (a *app) spatialScene(c *ui.Context, lines []lyrics.Line, cur int, pos time
 const orbitCos = float32(.8660254)
 
 func orbitPoint(x, y float32) (float32, float32) { return orbitCos*x + .5*y, -.5*x + orbitCos*y }
-func (a *app) claddagh(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent ui.Color, block func(int) *stageBlock) {
+func (a *app) claddagh(lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent sty.Color, block func(int) *stageBlock) {
 	rx := min(w*.42, h*.78, 500)
 	ry := rx * .125
 	cx, cy := w*.5, h*.47
 	active := block(cur)
-	stageLayer(c.Key("orbit")).Draw(func(p *ui.Painter, r ui.Rect) {
+	stageLayer().Draw(func(p *ui.Painter, r ui.Rect) {
 		ox, oy := r.X+cx, r.Y+cy
 		for i := range 96 {
 			angle := float64(i) * 2 * math.Pi / 96
@@ -220,17 +218,17 @@ func (a *app) claddagh(c *ui.Context, lines []lyrics.Line, cur int, pos time.Dur
 			} else if pos < g.end {
 				ink = accent
 			}
-			el := stageInk(c.Key([2]int{i, j}), g.text, cx+x, cy+y, b.font, b.weight, g.w, ink).Rotate(bounded(angle*(.45+.55*depth), -36, 36)).Scale(scale, scale).Opacity(alpha)
+			el := stageInk(g.text, cx+x, cy+y, b.font, b.weight, g.w, ink).Style(sty.Rotate(bounded(angle*(.45+.55*depth), -36, 36))).Style(sty.ScaleX(scale), sty.ScaleY(scale)).Style(sty.Opacity(alpha))
 			if focus > .12 {
-				el.TextShadow(0, 0, 20*focus, accent)
+				el.Style(ui.TextShadow(0, 0, 20*focus, accent))
 			}
 			if g.wordStart && i == cur && a.settings.StageSparks {
-				stageSparks(el, seconds(pos-g.start), float64(g.start.Milliseconds()), j == len(b.glyphs)-1, accent)
+				stageSparks(el, func() float32 { return seconds(pos - g.start) }, float64(g.start.Milliseconds()), j == len(b.glyphs)-1, func() sty.Color { return accent })
 			}
 		}
 	}
 }
-func (a *app) fume(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent ui.Color, block func(int) *stageBlock) {
+func (a *app) fume(lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent sty.Color, block func(int) *stageBlock) {
 	// Relative manuscript coordinates are equivalent to subtracting the camera
 	// from a song-wide layout, without measuring every line of a long song.
 	current := block(cur)
@@ -285,8 +283,8 @@ func (a *app) fume(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duratio
 		if b.hero {
 			label = "HERO"
 		}
-		ui.Text(c.Key([2]int{i, -1}), fmt.Sprintf("§%02d   ─   %s", i+1, label)).Absolute().Left(left).Top(cy - fs*.62 - 18).NoWrap().FontSize(10).TextColor(accent.Alpha(.85 * alpha))
-		ui.Box(c.Key([2]int{i, -2})).Absolute().Left(left-10).Top(cy+fs*.65+6).Size(b.width*z+20, 1).Background(accent.Alpha(.38 * alpha))
+		ui.Textf("§%02d   ─   %s", i+1, label).Key([2]int{i, -1}).Style(sty.Position(sty.Absolute), sty.Left(left), sty.Top(cy-fs*.62-18), sty.NoWrap(true), sty.FontSize(10), sty.TextColor(accent.Alpha(.85*alpha)))
+		ui.Box().Key([2]int{i, -2}).Style(sty.Position(sty.Absolute), sty.Left(left-10), sty.Top(cy+fs*.65+6), sty.Width(b.width*z+20), sty.Height(1), sty.Background(accent.Alpha(.38*alpha)))
 		for j, g := range b.glyphs {
 			x := left + g.x*z
 			if x+g.w*z < 0 || x-g.w*z > w || strings.TrimSpace(g.text) == "" {
@@ -302,12 +300,12 @@ func (a *app) fume(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duratio
 					trail = 1 - easeOutCubic(seconds(pos-g.end)/.7)
 				}
 			}
-			el := stageInk(c.Key([2]int{i, j}), g.text, x, cy+rise, fs, b.weight, g.w*z, white.Alpha(ink))
+			el := stageInk(g.text, x, cy+rise, fs, b.weight, g.w*z, white.Alpha(ink))
 			if trail > .01 {
-				el.TextShadow(0, 0, fs*.32, accent.Alpha(trail)).Scale(1+trail*.08, 1+trail*.08)
+				el.Style(ui.TextShadow(0, 0, fs*.32, accent.Alpha(trail)), sty.ScaleX(1+trail*.08), sty.ScaleY(1+trail*.08))
 			}
 			if i == cur && g.wordStart && a.settings.StageSparks {
-				stageSparks(el, seconds(pos-g.start), float64(g.start.Milliseconds()), j == len(b.glyphs)-1, accent)
+				stageSparks(el, func() float32 { return seconds(pos - g.start) }, float64(g.start.Milliseconds()), j == len(b.glyphs)-1, func() sty.Color { return accent })
 			}
 		}
 	}

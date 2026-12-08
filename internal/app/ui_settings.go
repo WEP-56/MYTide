@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -21,7 +21,7 @@ import (
 func (a *app) openSettings() {
 	a.showMain()
 	a.open(route{page: pageSettings})
-	a.queueOpen = false
+	a.queueOpen.Set(false)
 	a.measureCache()
 }
 
@@ -34,6 +34,7 @@ func (a *app) openPlugins() {
 
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
+	bump(a.settingsRev)
 	if a.island != nil {
 		a.island.apply()
 	}
@@ -74,20 +75,23 @@ func (a *app) setLanguage(code string) {
 
 // choice is a select of labels, to translate, reporting the index of the one
 // chosen once it changes.
-func choice(c *ui.Context, key, label string, labels []string, at int) (int, bool) {
+func choice(key, label string, labels []string, at int, onChange func(int)) {
 	names := make([]string, len(labels))
 	for i, l := range labels {
 		names[i] = T(l)
 	}
-	chosen := names[max(at, 0)]
-	if ui.Select(c.Key(key), &chosen, names).Label(label).Width(170).Changed() {
+	if len(names) == 0 {
+		return
+	}
+	selected := ui.NewSignal(names[min(len(names)-1, max(0, at))])
+	ui.Select(selected, names).Key(key).Label(label).Style(sty.Width(170)).OnChange(func() {
 		for i, n := range names {
-			if n == chosen {
-				return i, true
+			if n == selected.Peek() {
+				onChange(i)
+				return
 			}
 		}
-	}
-	return at, false
+	})
 }
 
 // settingsRow is a setting of the settings window: what it is, what it means,
@@ -116,19 +120,36 @@ func settingsMatch(query string, texts ...string) bool {
 }
 
 // settingsSearch is the field that finds settings across all the pages.
-func (a *app) settingsSearch(c *ui.Context, p palette) {
-	field := ui.Row(c).Height(30).Radius(8).AlignItems(ui.Stretch).Margin(0, 0, 10, 0)
-	if c.Focused(a.settingsSearchBox) {
-		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent)
-	} else {
-		field.Background(p.hover).Border(1, p.hairline)
-	}
+func (a *app) settingsSearch(p palette) {
+	focused := ui.NewSignal(false)
+	field := ui.Row().Style(
+		sty.Height(30), sty.Radius(8), sty.Align(sty.Stretch), sty.Margin(0, 0, 10, 0),
+		sty.BorderWidth(1),
+		sty.Dynamic(func() sty.Attr {
+			if focused.Get() {
+				return sty.Of(
+					sty.Background(p.bg),
+					sty.Shadow(sty.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.25)}),
+					sty.BorderColor(p.accent),
+				)
+			}
+			return sty.Of(
+				sty.Background(p.hover),
+				sty.BorderColor(p.hairline),
+			)
+		}),
+	)
 	field.Children(func() {
 		// The input fills the field, under its icon, so a click anywhere on
 		// the field focuses it.
-		ui.TextInputBase(c.Key("search"), &a.settingsQuery).Bind(&a.settingsSearchBox).Grow(1).MinWidth(0).PaddingStart(29).PaddingEnd(9).
-			Placeholder(T("Search")).FontSize(13).Label(T("Search Settings"))
-		ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted).Absolute().Left(9).Top(7.5).IgnoreInput(true)
+		ui.TextInputBase(a.settingsQuery).
+			Placeholder(func() string { a.settingsRev.Get(); return T("Search") }).
+			Key("search").
+			Ref(&a.settingsSearchBox).
+			Style(sty.Grow(1), sty.MinWidth(0), sty.PaddingStart(29), sty.PaddingEnd(9), sty.FontSize(13)).
+			Label(func() string { a.settingsRev.Get(); return T("Search Settings") }).
+			OnFocus(func(f bool) { focused.Set(f) })
+		ui.Icon(iconSearch).Style(sty.Width(13), sty.Height(13), sty.TextColor(p.muted), sty.Position(sty.Absolute), sty.Left(9), sty.Top(7.5)).IgnoreInput(true)
 	})
 }
 
@@ -149,15 +170,15 @@ func (a *app) settingsFinds(sec settingsSection, query string) bool {
 
 // settingsGroup draws a section's rows, those a search finds if there is one,
 // under its title if it has one.
-func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title, query string) {
+func (a *app) settingsGroup(p palette, sec settingsSection, title, query string) {
 	if title != "" {
-		ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
+		ui.Text(title).Style(sty.FontSize(12), sty.FontWeight(600), sty.TextColor(p.muted), sty.Margin(14, 4, 4, 4))
 	}
 	all := query == "" || settingsMatch(query, sec.title)
-	ui.Column(c.Key(sec.id)).Radius(30).Padding(8).Background(tideSurface(p)).Dividers(1, p.hairline).Children(func() {
+	ui.Column().Key(sec.id).Style(sty.Radius(30), sty.Padding(8), sty.Background(tideSurface(p))).Dividers(sty.Rule{Width: 1, Color: p.hairline}).Children(func() {
 		sec.build(func(label, desc string, control func()) {
 			if all || settingsMatch(query, label, desc) {
-				settingsRowView(c, p, label, desc, control)
+				settingsRowView(p, label, desc, control)
 			}
 		}, func(text string, draw func()) {
 			if all || settingsMatch(query, text) {
@@ -169,16 +190,16 @@ func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title
 
 // settingsRowView is a row of the settings: what it is, said under it, and its
 // control at the end.
-func settingsRowView(c *ui.Context, p palette, label, desc string, control func()) {
-	row := ui.Row(c).Padding(16, 16).Gap(16).AlignItems(ui.Center).MinHeight(48)
+func settingsRowView(p palette, label, desc string, control func()) {
+	row := ui.Row().Style(sty.Padding(16, 16), sty.Gap(16), sty.Align(sty.Center), sty.MinHeight(48))
 	if mobileShell {
-		row.Column().AlignItems(ui.Stretch)
+		row.Style(sty.Direction(sty.Vertical)).Style(sty.Align(sty.Stretch))
 	}
 	row.Children(func() {
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, label).FontSize(13.5).FontWeight(500)
+		ui.Column().Style(sty.Grow(1), sty.Shrink(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+			ui.Text(label).Style(sty.FontSize(13.5), sty.FontWeight(500))
 			if desc != "" {
-				ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+				ui.Text(desc).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.LineHeight(1.4))
 			}
 		})
 		control()
@@ -186,7 +207,7 @@ func settingsRowView(c *ui.Context, p palette, label, desc string, control func(
 }
 
 // settingsSections are the pages of the settings, those that apply here.
-func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
+func (a *app) settingsSections(p palette) []settingsSection {
 	s := &a.settings
 	var sections []settingsSection
 	add := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
@@ -197,27 +218,31 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		if runtime.GOOS == "windows" {
 			row(T("Start with Windows"), T("Start in the system tray after signing in. Move the app first, then enable this setting."), func() {
 				enabled := a.startup.enabled
-				if ui.Switch(c.Key("start-with-windows"), &enabled).Label(T("Start with Windows")).Disabled(a.startup.write == nil).Changed() {
+				boundSwitch(
+					&enabled).Key("start-with-windows").Label(T("Start with Windows")).Disabled(a.startup.write == nil).OnChange(func() {
 					a.setStartup(enabled)
-				}
+				})
 			})
 		}
 		row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
-			if ui.Switch(c.Key("low-overhead"), &s.LowOverhead).Label(T("Low overhead mode")).Changed() {
+			boundSwitch(
+				&s.LowOverhead).Key("low-overhead").Label(T("Low overhead mode")).OnChange(func() {
 				a.changed()
-			}
+			})
 		})
 		if !mobileShell {
 			row(T("Full screen"), T("Alt + Enter toggles full screen. Escape closes overlays first, then leaves full screen."), func() {
 				on := a.isFullScreen()
-				if ui.Switch(c.Key("fullscreen"), &on).Label(T("Full screen")).Disabled(a.screen == nil).Changed() {
+				boundSwitch(
+					&on).Key("fullscreen").Label(T("Full screen")).Disabled(a.screen == nil).OnChange(func() {
 					a.setFullScreen(on)
-				}
+				})
 			})
 			row(T("Keep display awake"), T("Prevent idle screen sleep while the main window is visible, even when paused. Hiding or closing the window releases it."), func() {
-				if ui.Switch(c.Key("keep-display-awake"), &s.KeepDisplayAwake).Label(T("Keep display awake")).Changed() {
+				boundSwitch(
+					&s.KeepDisplayAwake).Key("keep-display-awake").Label(T("Keep display awake")).OnChange(func() {
 					a.changed()
-				}
+				})
 			})
 		}
 		row(T("Language"), "", func() {
@@ -230,7 +255,8 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					chosen = l.Name
 				}
 			}
-			if ui.Select(c.Key("language"), &chosen, names).Label(T("Language")).Width(170).Changed() {
+			boundSelect(
+				&chosen, names).Key("language").Label(T("Language")).Style(sty.Width(170)).OnChange(func() {
 				code := i18n.System
 				for _, l := range i18n.Languages {
 					if l.Name == chosen {
@@ -238,7 +264,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					}
 				}
 				a.setLanguage(code)
-			}
+			})
 		})
 		// Only on macOS: elsewhere the icon is always in the notification
 		// area.
@@ -252,37 +278,41 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 						at = i
 					}
 				}
-				if i, ok := choice(c, "app-icon", T("App Icon"), labels, at); ok {
+				choice("app-icon", T("App Icon"), labels, at, func(i int) {
 					s.AppIcon = appIcons[i].id
 					a.changed()
 					a.changeAppIcon()
-				}
+				})
+
 			})
 		}
 	})
 
 	if runtime.GOOS == "windows" {
 		add("music-island", T("Music Island"), iconLaptop, func(row settingsRow, block settingsBlock) {
-			a.musicIslandSettings(c, row)
+			a.musicIslandSettings(row)
 		})
 	}
 	// Only on macOS, the one with a notch player.
 	if a.notch != nil {
 		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
 			row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
-				if ui.Switch(c.Key("notch"), &s.Notch).Label(T("Show the Notch Player")).Changed() {
+				boundSwitch(
+					&s.Notch).Key("notch").Label(T("Show the Notch Player")).OnChange(func() {
 					a.changed()
-				}
+				})
 			})
 			row(T("Show Activity While Playing"), T("The cover and levels beside the notch, which can cover menu bar icons there"), func() {
-				if ui.Switch(c.Key("activity"), &s.NotchActivity).Label(T("Show Activity While Playing")).Disabled(!s.Notch).Changed() {
+				boundSwitch(
+					&s.NotchActivity).Key("activity").Label(T("Show Activity While Playing")).Disabled(!s.Notch).OnChange(func() {
 					a.changed()
-				}
+				})
 			})
 			row(T("Keep It Showing Without a Notch"), T("When off, move the pointer to the top center of the screen to bring it up, without covering the menu bar"), func() {
-				if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label(T("Keep It Showing Without a Notch")).Disabled(!s.Notch).Changed() {
+				boundSwitch(
+					&s.NotchVirtual).Key("virtual").Label(T("Keep It Showing Without a Notch")).Disabled(!s.Notch).OnChange(func() {
 					a.changed()
-				}
+				})
 			})
 		})
 	}
@@ -297,32 +327,35 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "quality", T("Quality"), labels, at); ok {
+			choice("quality", T("Quality"), labels, at, func(i int) {
 				s.Quality = qualityLevels[i].level
 				a.changed()
-			}
+			})
+
 		})
 		if a.anyCan("comments") {
 			row(T("Top Comments in Quiet Parts"), T("In intros, breaks and outros, a song's top comments show in place of the lyrics"), func() {
-				if ui.Switch(c.Key("hot-comments"), &s.HotComments).Label(T("Top Comments in Quiet Parts")).Changed() {
+				boundSwitch(
+					&s.HotComments).Key("hot-comments").Label(T("Top Comments in Quiet Parts")).OnChange(func() {
 					a.changed()
-				}
+				})
 			})
 		}
 		row(T("Even Out Loudness"), T("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other"), func() {
-			if ui.Switch(c.Key("normalize"), &s.Normalize).Label(T("Even Out Loudness")).Changed() {
-				a.pl.SetVolume(a.volume)
+			boundSwitch(
+				&s.Normalize).Key("normalize").Label(T("Even Out Loudness")).OnChange(func() {
+				a.pl.SetVolume(a.volume.Get())
 				a.changed()
-			}
+			})
 		})
 	})
 
 	if !mobileShell {
-		add("network", T("Network"), iconSettings, func(row settingsRow, block settingsBlock) { a.proxySettings(c, row) })
-		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) { a.desktopLyricsSettings(c, row, block) })
+		add("network", T("Network"), iconSettings, func(row settingsRow, block settingsBlock) { a.proxySettings(row) })
+		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) { a.desktopLyricsSettings(row, block) })
 	}
 	if hotkeysAvailable() {
-		add("hotkeys", T("Global shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) { a.hotkeySettingsView(c, row, block) })
+		add("hotkeys", T("Global shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) { a.hotkeySettingsView(row, block) })
 	}
 	add("cache", T("Cache"), iconDatabase, func(row settingsRow, block settingsBlock) {
 		row(T("Song Cache"), Tf("Songs from elsewhere are kept here to play again at once, without the network. %s", a.cacheUsage()), func() {
@@ -334,16 +367,17 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "cache", T("Song Cache"), labels, at); ok {
+			choice("cache", T("Song Cache"), labels, at, func(i int) {
 				s.CacheMB = cacheLimits[i].mb
 				a.changed()
 				a.applyCacheLimit()
-			}
+			})
+
 		})
 		row(T("Clear the Cache"), T("Delete all the songs kept here"), func() {
-			if ui.Button(c.Key("clear-cache"), T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
+			ui.Button(T("Clear")).Key("clear-cache").Disabled(a.cacheUsed.Get() <= 0).OnClick(func() {
 				a.clearCache()
-			}
+			})
 		})
 		row(T("Artwork Cache"), Tf("Covers are kept on disk to load again across restarts. %s", cacheSizeUsage(a.imageCacheUsed)), func() {
 			labels := make([]string, len(imageCacheLimits))
@@ -354,21 +388,22 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "artwork-cache", T("Artwork Cache"), labels, at); ok {
+			choice("artwork-cache", T("Artwork Cache"), labels, at, func(i int) {
 				s.ArtworkCacheMB = imageCacheLimits[i].mb
 				a.changed()
 				a.applyImageCacheLimit()
-			}
+			})
+
 		})
 		row(T("Clear Artwork Cache"), T("Delete pictures kept on disk; displayed covers stay visible. Songs are not removed."), func() {
-			if ui.Button(c.Key("clear-artwork-cache"), T("Clear")).Disabled(a.imageCacheUsed <= 0).Clicked() {
+			ui.Button(T("Clear")).Key("clear-artwork-cache").Disabled(a.imageCacheUsed <= 0).OnClick(func() {
 				a.clearImageCache()
-			}
+			})
 		})
 	})
 
 	if a.captionsShown() && a.anyCan("shows") {
-		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row, c) })
+		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row) })
 	}
 
 	if a.updates {
@@ -379,28 +414,32 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			}
 			row(T("Check for Updates Automatically"), desc, func() {
 				on := updateChecks()
-				if ui.Switch(c.Key("update-checks"), &on).Label(T("Check for Updates Automatically")).Changed() {
+				boundSwitch(
+					&on).Key("update-checks").Label(T("Check for Updates Automatically")).OnChange(func() {
 					setUpdateChecks(on)
-				}
+					bump(a.updaterRev)
+				})
 			})
 			row(T("Download and Install Automatically"), T("Download new versions in the background, to take effect the next time the app opens"), func() {
 				on := updateDownloads()
-				if ui.Switch(c.Key("update-downloads"), &on).Label(T("Download and Install Automatically")).Disabled(!updateChecks()).Changed() {
+				boundSwitch(
+					&on).Key("update-downloads").Label(T("Download and Install Automatically")).Disabled(!updateChecks()).OnChange(func() {
 					setUpdateDownloads(on)
-				}
+					bump(a.updaterRev)
+				})
 			})
 			row(Tf("Current Version %s", mygo.App.Version()), "", func() {
-				if ui.Button(c.Key("check-updates"), T("Check for Updates")).Clicked() {
+				ui.Button(T("Check for Updates")).Key("check-updates").OnClick(func() {
 					checkForUpdates()
-				}
+				})
 			})
 		})
 	}
 	add("developer", T("Developer"), iconInfo, func(row settingsRow, block settingsBlock) {
-		a.developerSettings(c, row, block)
+		a.developerSettings(row, block)
 	})
 	add("about", T("About MYTide"), iconInfo, func(row settingsRow, block settingsBlock) {
-		block("MYTide "+T("Current Version %s")+" "+T("GitHub Repository"), func() { a.aboutContent(c) })
+		block("MYTide "+T("Current Version %s")+" "+T("GitHub Repository"), func() { a.aboutContent() })
 	})
 	return sections
 }
@@ -446,12 +485,13 @@ func setupNotice(lib *library, info music.Info) string {
 func (a *app) pluginEnabled(lib *library) bool { return slices.Contains(a.libs, lib) }
 
 // pluginSwitch turns a plugin on or off; the last one on stays.
-func (a *app) pluginSwitch(c *ui.Context, lib *library) {
+func (a *app) pluginSwitch(lib *library) {
 	on := a.pluginEnabled(lib)
 	last := on && len(a.libs) == 1
-	if ui.Switch(c.Key("enabled"), &on).Label(Tf("Enable %s", lib.name())).Disabled(last).Changed() {
+	boundSwitch(
+		&on).Key("enabled").Label(Tf("Enable %s", lib.name())).Disabled(last).OnChange(func() {
 		a.setPluginEnabled(lib, on)
-	}
+	})
 }
 
 // guarded is a source with permissions: a plugin.
@@ -489,28 +529,28 @@ func (a *app) grantPrograms(lib *library, g guarded, on bool) {
 
 // sourceSetting draws the control a source asks for, falling back to a text
 // field saved on submission or blur for legacy or unsupported metadata.
-func (a *app) sourceSetting(c *ui.Context, lib *library, st music.Setting, p palette) {
-	if a.typedSourceSetting(c, lib, st, p) {
+func (a *app) sourceSetting(lib *library, st music.Setting, p palette) {
+	if a.typedSourceSetting(lib, st, p) {
 		return
 	}
 	key := lib.id + "\x00" + st.Key
 	text := a.settingText[key]
 	if text == nil {
 		v := lib.src.Setting(st.Key)
-		text = &v
+		text = ui.NewSignal(v)
 		a.settingText[key] = text
 	}
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, st.Label).FontSize(12.5).FontWeight(500)
-		in := ui.TextInput(c.Key("value"), text).AlignSelf(ui.Start).Width(320).MaxWidthPercent(100).Label(st.Label).FontSize(13)
-		if in.Submitted() || !in.Focused() && *text != a.pendingSetting(lib, st.Key) {
-			a.keepSetting(lib, st.Key, *text)
-		}
+	ui.Column().Style(sty.Gap(4)).Children(func() {
+		ui.Text(st.Label).Style(sty.FontSize(12.5), sty.FontWeight(500))
+		in := ui.TextInput(text)
+		in.Key("value").Style(sty.AlignSelf(sty.Start), sty.Width(320), sty.MaxWidth(sty.Percent(100)), sty.FontSize(13)).Label(st.Label)
+		save := func() { a.keepSetting(lib, st.Key, text.Get()) }
+		in.OnSubmit(save).OnFocusLeave(save)
 		if st.Help != "" {
-			ui.Text(c, st.Help).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
+			ui.Text(st.Help).Style(sty.FontSize(11.5), sty.TextColor(p.muted), sty.LineHeight(1.4))
 		}
 		if st.Link != "" {
-			ui.RichText(c).FontSize(11.5).Children(func() { ui.Link(c, st.Link, st.Link) })
+			ui.RichText(func() { ui.Link(st.Link, st.Link) }).Style(sty.FontSize(11.5))
 		}
 	})
 }
@@ -569,7 +609,7 @@ func (a *app) saveSetting(lib *library, key, value string, done func(error)) {
 				done(err)
 			}
 			if err != nil {
-				a.toast = Tf("Couldn't keep the setting: %s", err.Error())
+				a.toast.Set(Tf("Couldn't keep the setting: %s", err.Error()))
 				return
 			}
 			lib.needsSetup, lib.askedSetup, lib.setupReason = false, false, ""

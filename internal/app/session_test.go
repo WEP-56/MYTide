@@ -116,7 +116,7 @@ func TestBackgroundSavesPlaybackImmediately(t *testing.T) {
 	tr.Source = "fake"
 	a.pl.Cue([]music.Track{tr})
 	a.pl.Hold(42 * time.Second)
-	a.volume = 0.37
+	a.volume.Set(0.37)
 	a.settings.path = t.TempDir() + "/settings.json"
 	path, err := sessionPath()
 	if err != nil {

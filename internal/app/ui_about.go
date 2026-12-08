@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,17 +16,17 @@ func appVersionLabel() string {
 	return T("Development build")
 }
 
-func (a *app) aboutContent(c *ui.Context) {
+func (a *app) aboutContent() {
 	p := a.pal
-	ui.Column(c).Padding(18, 14).Gap(16).Children(func() {
-		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-			tideLogo(c, 48)
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, "MYTide").FontSize(20).FontWeight(800).TextColor(p.text)
-				ui.Text(c, Tf("Current Version %s", appVersionLabel())).FontSize(13).TextColor(p.muted)
+	ui.Column().Style(sty.Padding(18, 14), sty.Gap(16)).Children(func() {
+		ui.Row().Style(sty.Gap(14), sty.Align(sty.Center)).Children(func() {
+			tideLogo(48)
+			ui.Column().Style(sty.Gap(4)).Children(func() {
+				ui.Text("MYTide").Style(sty.FontSize(20), sty.FontWeight(800), sty.TextColor(p.text))
+				ui.Text(Tf("Current Version %s", appVersionLabel())).Style(sty.FontSize(13), sty.TextColor(p.muted))
 			})
 		})
-		ui.Link(c, T("GitHub Repository"), repositoryURL).Height(44).FontSize(14).FontWeight(600).TextColor(p.accent)
-		ui.Text(c, "GNU AGPL v3 · MyGo / mygo-music").FontSize(11.5).TextColor(p.faint)
+		ui.Link(T("GitHub Repository"), repositoryURL).Style(sty.Height(44), sty.FontSize(14), sty.FontWeight(600), sty.TextColor(p.accent))
+		ui.Text("GNU AGPL v3 · MyGo / mygo-music").Style(sty.FontSize(11.5), sty.TextColor(p.faint))
 	})
 }

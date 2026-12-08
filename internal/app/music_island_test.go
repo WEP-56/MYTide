@@ -186,10 +186,10 @@ func TestMusicIslandFramesAndControls(t *testing.T) {
 	a.pl.Cue([]music.Track{{ID: "island", Name: "深夜航行 · A quiet tide", Artists: []music.Artist{{Name: "MYTide"}}, Duration: 193000}})
 	a.settings.Island.Content = "title"
 	a.pl.SetLyrics([]lyrics.Line{{At: 0, End: 3 * time.Minute, Text: "让每个音符随潮汐轻轻回响"}})
-	main := ui.NewTester(a.view, 1200, 800)
+	main := ui.NewTester(a.view, float32(1200), float32(800))
 	main.Frame()
 	n := &musicIsland{a: a, canvasW: 560}
-	tt := ui.NewTester(n.view, 560, 250)
+	tt := ui.NewTester(n.view, float32(560), float32(250))
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

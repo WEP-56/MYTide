@@ -38,7 +38,7 @@ func TestStartupFailureRestoresActualState(t *testing.T) {
 			write:   func(bool) error { return errors.New("access denied") },
 		}
 		a.setStartup(!initial)
-		if a.startup.enabled != initial || a.toast == "" {
+		if a.startup.enabled != initial || a.toast.Get() == "" {
 			t.Fatal("failed write was shown as successful")
 		}
 	}

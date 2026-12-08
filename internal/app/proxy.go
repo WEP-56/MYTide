@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/net/http/httpproxy"
 	"mygo-music/internal/music"
@@ -142,11 +143,12 @@ func (s settings) applyProxy() error {
 	return nil
 }
 
-func (a *app) proxySettings(c *ui.Context, row settingsRow) {
+func (a *app) proxySettings(row settingsRow) {
 	if a.proxyEdit == nil {
 		a.proxyEdit = &proxyDraft{proxyMode(a.settings), a.settings.ProxyURL}
 	}
 	d := a.proxyEdit
+	mode := ui.NewSignal(d.mode)
 	desc := T("Applies to app requests, downloads and Windows sign-in pages after restarting MYTide.")
 	policy := T("System mode follows the environment and system settings. Local playback services stay direct. Child programs may have their own proxy rules.")
 	if mobileShell {
@@ -161,19 +163,21 @@ func (a *app) proxySettings(c *ui.Context, row settingsRow) {
 				at = i
 			}
 		}
-		if i, ok := choice(c, "proxy-mode", T("Proxy"), []string{T("System Proxy"), T("No Proxy"), T("Custom Proxy")}, at); ok {
+		choice("proxy-mode", T("Proxy"), []string{T("System Proxy"), T("No Proxy"), T("Custom Proxy")}, at, func(i int) {
 			d.mode = ids[i]
-		}
-	})
-	if d.mode == "custom" {
-		row(T("Proxy Address"), T("HTTP, HTTPS or SOCKS5; for example 127.0.0.1:7890. Use a proxy without a username or password."), func() {
-			ui.TextInput(c.Key("proxy-url"), &d.address).Width(220).MaxWidthPercent(100).Label(T("Proxy Address")).Placeholder("http://127.0.0.1:7890")
+			mode.Set(d.mode)
 		})
-	}
+
+	})
+	ui.Show(func() bool { return mode.Get() == "custom" }, func() {
+		row(T("Proxy Address"), T("HTTP, HTTPS or SOCKS5; for example 127.0.0.1:7890. Use a proxy without a username or password."), func() {
+			boundText(&d.address).Placeholder("http://127.0.0.1:7890").Key("proxy-url").Style(sty.Width(220), sty.MaxWidth(sty.Percent(100))).Label(T("Proxy Address"))
+		})
+	})
 	row(T("Save proxy settings"), policy, func() {
-		if ui.Button(c.Key("save-proxy"), T("Save")).Clicked() {
+		ui.Button(T("Save")).Key("save-proxy").OnClick(func() {
 			a.saveProxy()
-		}
+		})
 	})
 }
 
@@ -186,7 +190,7 @@ func (a *app) saveProxy() {
 	if d.mode == "custom" {
 		u, err := parseProxy(addr)
 		if err != nil {
-			a.toast = T("Enter a valid proxy address without credentials")
+			a.toast.Set(T("Enter a valid proxy address without credentials"))
 			return
 		}
 		addr = u.String()
@@ -195,9 +199,10 @@ func (a *app) saveProxy() {
 	a.settings.ProxyMode, a.settings.ProxyURL = d.mode, addr
 	if err := a.settings.save(); err != nil {
 		a.settings = before
-		a.toast = T("Couldn't save proxy settings")
+		a.toast.Set(T("Couldn't save proxy settings"))
 		return
 	}
 	d.address = addr
-	a.toast = T("Proxy settings saved. Restart MYTide to apply.")
+	bump(a.settingsRev)
+	a.toast.Set(T("Proxy settings saved. Restart MYTide to apply."))
 }

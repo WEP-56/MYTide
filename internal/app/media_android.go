@@ -17,7 +17,7 @@ func (a *app) initMedia() {
 		err := androidmedia.Call("prepare", nil)
 		if err != nil {
 			log.Printf("media prepare: %v", err)
-			a.toast = T("Couldn't start background playback. Please try again.")
+			a.toast.Set(T("Couldn't start background playback. Please try again."))
 			return false
 		}
 		return true

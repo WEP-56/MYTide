@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -15,10 +16,11 @@ import (
 func (a *app) mobileOpen(kind string) {
 	mobileHaptic()
 	a.mobile.sheet = kind
-	a.mobile.sheetOpen = true
-	a.mobileNav = false
-	a.queueOpen = false
-	a.mobileSources = false
+	bump(a.mobile.sheetRev)
+	a.mobile.sheetOpen.Set(true)
+	a.mobileNav.Set(false)
+	a.queueOpen.Set(false)
+	a.mobileSources.Set(false)
 }
 func (a *app) mobileOpenSong(kind string, tr *music.Track) {
 	copy := *tr
@@ -61,93 +63,99 @@ func (a *app) mobileSheetTitle() string {
 	}
 	return "MYTide"
 }
-func (a *app) mobileSheets(c *ui.Context) {
-	if a.queueOpen {
-		a.mobileOpen("queue")
-	}
-	if a.mobileSources {
-		a.mobileOpen("sources")
-	}
-	kind := a.mobile.sheet
+func (a *app) mobileSheets() {
+	ui.Watch(a.queueOpen.Get, func(open, _ bool) {
+		if open {
+			a.mobileOpen("queue")
+		}
+	})
+	ui.Watch(a.mobileSources.Get, func(open, _ bool) {
+		if open {
+			a.mobileOpen("sources")
+		}
+	})
 	p := a.pal
-	height := float32(.76)
-	switch kind {
-	case "manage":
-		height = .44 // four entries: plugins, settings, appearance, cloud sync
-	case "sleep", "install", "options":
-		height = .52
+	height := func() float32 {
+		a.mobile.sheetRev.Get()
+		switch a.mobile.sheet {
+		case "manage":
+			return .44
+		case "sleep", "install", "options":
+			return .52
+		default:
+			return .76
+		}
 	}
-	a.mobileSheet(c, height, func() {
-		head := ui.Row(c).Padding(6, 20, 12, 20).Gap(8).AlignItems(ui.Center)
-		a.mobileSheetPull(c, head)
+	a.mobileSheet(height, func(pull *ui.Animated) {
+		kind := a.mobile.sheet
+		head := ui.Row().Style(sty.Padding(6, 20, 12, 20), sty.Gap(8), sty.Align(sty.Center))
+		a.mobileSheetDrag(head, pull)
 		head.Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, a.mobileSheetTitle()).FontSize(18).FontWeight(800).TextColor(p.text).SingleLine()
+			ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+				ui.Text(a.mobileSheetTitle()).Style(sty.FontSize(18), sty.FontWeight(800), sty.TextColor(p.text), sty.SingleLine(true))
 				if kind == "queue" {
-					ui.Text(c, a.pl.Origin()).FontSize(12.5).TextColor(p.muted).SingleLine()
+					ui.Text(func() string { a.ps.queueRev.Get(); return a.pl.Origin() }).Style(sty.FontSize(12.5), sty.TextColor(p.muted), sty.SingleLine(true))
 				} else if (kind == "song" || kind == "comments") && a.mobile.song != nil {
-					ui.Text(c, a.mobile.song.ArtistNames()).FontSize(12.5).TextColor(p.muted).SingleLine()
+					ui.Text(a.mobile.song.ArtistNames()).Style(sty.FontSize(12.5), sty.TextColor(p.muted), sty.SingleLine(true))
 				}
 			})
 			if kind == "queue" {
-				if segmented(c, &a.queueTab, T("Pending"), T("Recommended")) {
-					a.drawerList = ui.ListState{}
-				}
+				segmented(a.queueTab, func(int) { a.drawerList.ScrollTo(0, 0) }, T("Pending"), T("Recommended"))
 			} else {
-				if iconButton(c, iconX, 18, p.muted, T("Close")).Size(40, 40).Clicked() {
-					a.mobile.sheetOpen = false
-				}
+				iconButton(iconX, 18, p.muted, T("Close")).Style(sty.Width(40), sty.Height(40)).OnClick(func() {
+					a.mobile.sheetOpen.Set(false)
+				})
 			}
 		})
 		switch kind {
 		case "queue":
-			a.mobileQueueBody(c)
+			a.mobileQueueBody()
 		case "comments":
-			a.mobileComments(c)
+			a.mobileComments()
 		default:
-			ui.Scroll(c.Key(kind)).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Padding(0, 8, 20, 8).Children(func() {
+			ui.ScrollView().Key(kind).Style(sty.Grow(1), sty.MinHeight(0)).Children(func() {
+				ui.Column().Style(sty.Padding(0, 8, 20, 8)).Children(func() {
 					switch kind {
 					case "song":
-						a.mobileSongActions(c)
+						a.mobileSongActions()
 					case "stage":
-						a.mobileStageOptions(c)
+						a.mobileStageOptions()
 					case "sources":
-						a.mobileSourceOptions(c)
+						a.mobileSourceOptions()
 					case "manage":
-						if a.mobileAction(c, iconPlug, T("Plugins"), "", false).Clicked() {
+						a.mobileAction(iconPlug, T("Plugins"), "", false).OnClick(func() {
 							a.open(route{page: pagePlugins})
 							a.history = nil
-						}
-						if a.mobileAction(c, iconSettings, T("Settings"), "", false).Clicked() {
+						})
+						a.mobileAction(iconSettings, T("Settings"), "", false).OnClick(func() {
 							a.open(route{page: pageSettings})
 							a.history = nil
-						}
-						if a.mobileAction(c, iconPalette, T("Appearance"), "", false).Clicked() {
+						})
+						a.mobileAction(iconPalette, T("Appearance"), "", false).OnClick(func() {
 							a.open(route{page: pageAppearance})
 							a.history = nil
-						}
-						if a.mobileAction(c, iconCloud, T("Cloud Sync"), "", false).Clicked() {
+						})
+						a.mobileAction(iconCloud, T("Cloud Sync"), "", false).OnClick(func() {
 							a.open(route{page: pageCloudSync})
 							a.history = nil
-						}
+						})
 					case "playlists":
-						a.mobilePlaylists(c)
+						a.mobilePlaylists()
 					case "sleep":
-						a.mobileSleepOptions(c)
+						a.mobileSleepOptions()
 					case "install":
-						a.mobileInstallOptions(c)
+						a.mobileInstallOptions()
 					case "proxy":
-						a.mobileProxySettings(c)
+						a.mobileProxySettings()
 					case "options":
 						for _, option := range a.mobile.options {
-							if a.mobileAction(c.Key(option), nil, option, "", option == a.mobile.selected).Clicked() {
+							a.mobileAction(nil, option, "", option == a.mobile.selected).OnClick(func() {
 								pick := a.mobile.pick
-								a.mobile.sheetOpen = false
+								a.mobile.sheetOpen.Set(false)
 								if pick != nil {
 									pick(option)
 								}
-							}
+							})
 						}
 					}
 				})
@@ -155,29 +163,27 @@ func (a *app) mobileSheets(c *ui.Context) {
 		}
 	})
 }
-func (a *app) mobileAction(c *ui.Context, icon *ui.SVG, label, sub string, selected bool) ui.Element {
+func (a *app) mobileAction(icon *ui.SVG, label, sub string, selected bool) ui.Element {
 	p := a.pal
-	b := ui.ButtonBase(c).MinHeight(54).Padding(8, 12).Gap(14).AlignItems(ui.Center).Label(label).TextColor(p.text)
-	if b.Pressed() {
-		b.Background(p.press)
-	}
+	b := ui.ButtonBase().Style(sty.MinHeight(54), sty.Padding(8, 12), sty.Gap(14), sty.Align(sty.Center), sty.TextColor(p.text)).Label(label)
+	b.Style(sty.Pressed(sty.Background(p.press)))
 	b.Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).Size(21, 21).TextColor(p.muted)
+			ui.Icon(icon).Style(sty.Width(21), sty.Height(21), sty.TextColor(p.muted))
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, label).FontSize(15).FontWeight(600).SingleLine()
+		ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+			ui.Text(label).Style(sty.FontSize(15), sty.FontWeight(600), sty.SingleLine(true))
 			if sub != "" {
-				ui.Text(c, sub).FontSize(12.5).TextColor(p.muted)
+				ui.Text(sub).Style(sty.FontSize(12.5), sty.TextColor(p.muted))
 			}
 		})
 		if selected {
-			ui.Icon(c, iconCheck).Size(20, 20).TextColor(p.accent)
+			ui.Icon(iconCheck).Style(sty.Width(20), sty.Height(20), sty.TextColor(p.accent))
 		}
 	})
 	return b
 }
-func (a *app) mobileSongActions(c *ui.Context) {
+func (a *app) mobileSongActions() {
 	tr := a.mobile.song
 	if tr == nil {
 		return
@@ -187,10 +193,10 @@ func (a *app) mobileSongActions(c *ui.Context) {
 		return
 	}
 	action := func(icon *ui.SVG, label string, fn func()) {
-		if a.mobileAction(c.Key(label), icon, label, "", false).Clicked() {
-			a.mobile.sheetOpen = false
+		a.mobileAction(icon, label, "", false).OnClick(func() {
+			a.mobile.sheetOpen.Set(false)
 			fn()
-		}
+		})
 	}
 	if !tr.Unavailable {
 		action(iconNext, T("Play Next"), func() { a.playNextTrack(*tr) })
@@ -214,90 +220,104 @@ func (a *app) mobileSongActions(c *ui.Context) {
 	action(iconClock, T("Sleep Timer"), func() { a.mobileOpen("sleep") })
 	action(iconNote, T("Copy Title and Artists"), func() {
 		if copyText(tr.Name+" - "+tr.ArtistNames()) == nil {
-			a.toast = T("Copied")
+			a.toast.Set(T("Copied"))
 		}
 	})
 	if a.canDownload(tr) {
 		action(iconDownload, T("Download…"), func() { a.download(*tr) })
 	}
 }
-func (a *app) mobileQueueBody(c *ui.Context) {
-	order, at := a.pl.PlayOrder()
-	q := a.pl.Queue()
-	if len(order) == 0 {
-		a.mobileEmpty(c, T("Nothing in the queue yet"))
-		return
+func (a *app) mobileQueueBody() {
+	type queueRow struct {
+		order, index int
+		track        music.Track
 	}
-	indices := []int{}
-	for r := range order {
-		if a.queueTab == 0 && r >= at || a.queueTab == 1 && r != at {
-			indices = append(indices, r)
-		}
-	}
-	if len(indices) == 0 {
-		a.mobileEmpty(c, T("No recommendations"))
-		return
-	}
-	ui.List(c.Key(a.queueTab), &a.drawerList, len(indices), func(i int) {
-		r := indices[i]
-		qi := order[r]
-		if qi < 0 || qi >= len(q) {
-			return
-		}
-		tr := &q[qi]
-		a.mobileSongRow(c, tr, func() {
-			if r == at {
-				a.pl.TogglePlay()
-			} else {
-				a.pl.Jump(qi)
+	items := func() []queueRow {
+		a.ps.queueRev.Get()
+		tab := a.queueTab.Get()
+		order, at := a.pl.PlayOrder()
+		q := a.pl.Queue()
+		rows := make([]queueRow, 0, len(order))
+		for r, qi := range order {
+			if qi >= 0 && qi < len(q) && (tab == 0 && r >= at || tab == 1 && r != at) {
+				rows = append(rows, queueRow{r, qi, q[qi]})
 			}
-		}, func() {
-			if r == at {
-				ui.Text(c, T("Now Playing")).FontSize(11).TextColor(a.pal.accent)
-			} else if a.queueTab == 0 {
-				if iconButton(c, iconX, 18, a.pal.muted, T("Remove from Queue")).Size(44, 44).Clicked() {
-					a.pl.RemoveOrder(r)
-				}
+		}
+		return rows
+	}
+	ui.Show(func() bool { return len(items()) == 0 }, func() {
+		ui.DynamicOn(a.queueTab.Get, func(tab int) {
+			if tab == 0 {
+				a.mobileEmpty(T("Nothing in the queue yet"))
 			} else {
-				if iconButton(c, iconPlus, 20, a.pal.muted, T("Add to Queue")).Size(44, 44).Clicked() {
-					a.enqueueTrack(*tr)
-				}
+				a.mobileEmpty(T("No recommendations"))
 			}
 		})
-	}).Grow(1).MinHeight(0)
-}
-func (a *app) mobileSongRow(c *ui.Context, tr *music.Track, play func(), trail func()) {
-	ui.Row(c).Height(64).Padding(6, 8, 6, 20).Gap(8).AlignItems(ui.Center).Children(func() {
-		row := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(52).Gap(14).AlignItems(ui.Center).Label(tr.Name).Disabled(tr.Unavailable)
-		row.Children(func() {
-			a.coverSeeded(c, tr.Album.ImageURL, tr.ID, 128, 46, 13)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				fg := a.pal.text
-				if sameTrack(a.pl.Current(), tr) {
-					fg = a.pal.accent
+	}, func() {
+		list := ui.List(items, func(row queueRow) string { return fmt.Sprintf("%d:%s:%s", row.order, row.track.Source, row.track.ID) }, func(row queueRow, _ ui.ListRow) {
+			tr := &row.track
+			a.mobileSongRow(tr, func() {
+				_, at := a.pl.PlayOrder()
+				if row.order == at {
+					a.pl.TogglePlay()
+				} else {
+					a.pl.Jump(row.index)
 				}
-				ui.Text(c, tr.Name).FontSize(15).FontWeight(600).TextColor(fg).SingleLine()
-				ui.Text(c, tr.ArtistNames()+" · "+tr.Album.Name).FontSize(12.5).TextColor(a.pal.muted).SingleLine()
+			}, func() {
+				ui.Show(func() bool { a.ps.queueRev.Get(); _, at := a.pl.PlayOrder(); return row.order == at }, func() {
+					ui.Text(T("Now Playing")).Style(sty.FontSize(11), sty.TextColor(a.pal.accent))
+				}, func() {
+					ui.DynamicOn(a.queueTab.Get, func(tab int) {
+						if tab == 0 {
+							iconButton(iconX, 18, a.pal.muted, T("Remove from Queue")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.pl.RemoveOrder(row.order) })
+						} else {
+							iconButton(iconPlus, 20, a.pal.muted, T("Add to Queue")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.enqueueTrack(*tr) })
+						}
+					})
+				})
+			})
+		}).RowHeight(64).Style(sty.Grow(1), sty.MinHeight(0))
+		list.TrackScroll(a.drawerList)
+	})
+}
+
+func (a *app) mobileSongRow(tr *music.Track, play func(), trail func()) {
+	ui.Row().Style(sty.Height(64), sty.Padding(6, 8, 6, 20), sty.Gap(8), sty.Align(sty.Center)).Children(func() {
+		row := ui.ButtonBase().Style(sty.Grow(1), sty.MinWidth(0), sty.Height(52), sty.Gap(14), sty.Align(sty.Center)).Label(tr.Name).Disabled(tr.Unavailable)
+		row.Children(func() {
+			a.coverSeeded(tr.Album.ImageURL, tr.ID, 128, 46, 13)
+			ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+				fg := func() sty.Color {
+					if sameTrack(a.ps.track.Get(), tr) {
+						return a.pal.accent
+					}
+					return a.pal.text
+				}
+				ui.Text(tr.Name).Style(sty.FontSize(15), sty.FontWeight(600), sty.TextColor(fg), sty.SingleLine(true))
+				ui.Text(tr.ArtistNames()+" · "+tr.Album.Name).Style(sty.FontSize(12.5), sty.TextColor(a.pal.muted), sty.SingleLine(true))
 			})
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			play()
-		}
+		})
 		if trail != nil {
 			trail()
-		} else if iconButton(c, iconMore, 20, a.pal.muted, T("More")).Size(44, 44).Clicked() {
-			a.mobileOpenSong("song", tr)
+		} else {
+			iconButton(iconMore, 20, a.pal.muted, T("More")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.mobileOpenSong("song", tr) })
 		}
 	})
 }
-func (a *app) mobileEmpty(c *ui.Context, label string) {
-	ui.Column(c).Grow(1).Padding(28).Center().Gap(16).Children(func() {
-		a.coverSeeded(c, "", label, 100, 84, 24)
-		ui.Text(c, label).FontSize(15).FontWeight(700).TextColor(a.pal.muted).TextAlign(ui.Center)
+func (a *app) mobileEmpty(label string) {
+	ui.Column().Style(sty.Grow(1), sty.Padding(28), sty.Align(sty.Center), sty.Justify(sty.Center), sty.Gap(16)).Children(func() {
+		a.coverSeeded("", label, 100, 84, 24)
+		ui.Text(label).Style(sty.FontSize(15), sty.FontWeight(700), sty.TextColor(a.pal.muted), sty.TextAlign(sty.Center))
 	})
 }
-func (a *app) mobileStageOptions(c *ui.Context) {
-	ui.Grid(c).Columns(3).Gap(10).Padding(8, 12, 16, 12).Children(func() {
+func (a *app) mobileStageOptions() {
+	ui.DynamicOn(a.settingsRev.Get, func(int) { a.mobileStageOptionsBody() })
+}
+func (a *app) mobileStageOptionsBody() {
+	ui.Box().Style(sty.Columns(sty.Repeat(3, sty.Fr(1))), sty.Gap(10), sty.Padding(8, 12, 16, 12)).Children(func() {
 		for _, style := range stageStyles {
 			if !stageStyleAvailable(style.id) {
 				continue
@@ -307,39 +327,49 @@ func (a *app) mobileStageOptions(c *ui.Context) {
 			if selected {
 				bg, fg = a.pal.text, a.pal.bg
 			}
-			b := ui.ButtonBase(c.Key(style.id)).Column().Padding(12).Gap(12).Radius(20).Background(bg).TextColor(fg).Label(T(style.label))
+			b := ui.ButtonBase().Key(style.id).Style(sty.Direction(sty.Vertical), sty.Padding(12), sty.Gap(12), sty.Radius(20), sty.Background(bg), sty.TextColor(fg)).Label(T(style.label))
 			b.Children(func() {
-				ui.Box(c).Height(36).WidthPercent(100).Draw(func(p *ui.Painter, r ui.Rect) { drawStageSketch(p, r, style.id, fg) })
-				ui.Text(c, T(style.label)).FontSize(15).FontWeight(800)
+				ui.Box().Style(sty.Height(36), sty.Width(sty.Percent(100))).Draw(func(p *ui.Painter, r ui.Rect) { drawStageSketch(p, r, style.id, fg) })
+				ui.Text(T(style.label)).Style(sty.FontSize(15), sty.FontWeight(800))
 			})
-			if b.Clicked() {
+			b.OnClick(func() {
 				a.settings.StageStyle = style.id
 				a.choosePane(paneStage)
-				a.settings.save()
-			}
+				a.changed()
+			})
 		}
 	})
-	a.mobileToggle(c, T("Sparks"), "", &a.settings.StageSparks)
-	ui.Text(c, T("Player Background")).FontSize(15).FontWeight(700).Padding(16, 12, 8, 12)
-	ui.Grid(c.Key("stage-backgrounds")).Columns(2).Gap(10).Padding(8, 12, 16, 12).Role(ui.RoleRadioGroup).Label(T("Player Background")).Children(func() {
+	a.mobileToggle(T("Sparks"), "", &a.settings.StageSparks)
+	ui.Text(T("Player Background")).Style(sty.FontSize(15), sty.FontWeight(700), sty.Padding(16, 12, 8, 12))
+	ui.Box().Key("stage-backgrounds").Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Gap(10), sty.Padding(8, 12, 16, 12)).Role(ui.RoleRadioGroup).Label(T("Player Background")).Children(func() {
 		for i, style := range backdropStyles {
 			selected := i == a.settings.backdropIndex()
 			bg, border := a.pal.card2, a.pal.hairline
 			if selected {
 				bg, border = a.pal.tint.Alpha(.12), a.pal.tint
 			}
-			b := ui.ButtonBase(c.Key(style.id)).Column().MinWidth(0).Padding(8).Gap(6).Radius(16).Background(bg).Border(1, border).Role(ui.RoleRadio).Checked(selected).Label(T(style.label))
+			b := ui.ButtonBase().Key(style.id).Style(sty.Direction(sty.Vertical), sty.MinWidth(0), sty.Padding(8), sty.Gap(6), sty.Radius(16), sty.Background(bg), sty.BorderWidth(1), sty.BorderColor(border)).Role(ui.RoleRadio).Checked(selected).Label(T(style.label))
 			b.Children(func() {
-				ui.Image(c, backdropThumbnails()[style.id]).WidthPercent(100).Height(42).Fit(ui.Cover).Radius(8).AccessHidden(true)
-				ui.Text(c, T(style.label)).FontSize(12).FontWeight(700).SingleLine()
+				ui.Image(backdropThumbnails()[style.id]).Fit(ui.Cover).Style(sty.Width(sty.Percent(100)), sty.Height(42), sty.Radius(8)).AccessHidden(true)
+				ui.Text(T(style.label)).Style(sty.FontSize(12), sty.FontWeight(700), sty.SingleLine(true))
 			})
-			if b.Clicked() {
+			b.OnClick(func() {
 				a.selectBackdrop(i)
-			}
+			})
 		}
 	})
 }
-func (a *app) mobileSourceOptions(c *ui.Context) {
+func (a *app) mobileSourceOptions() {
+	ui.Dynamic(func() {
+		a.libsRev.Get()
+		a.libSig.Get()
+		for _, lib := range a.libs {
+			lib.accountRev.Get()
+		}
+		a.mobileSourceOptionsBody()
+	})
+}
+func (a *app) mobileSourceOptionsBody() {
 	for _, lib := range a.libs {
 		sub := T("Not Signed In")
 		if lib.account != nil {
@@ -347,13 +377,13 @@ func (a *app) mobileSourceOptions(c *ui.Context) {
 		} else if lib.id == local.ID {
 			sub = T("Local music")
 		}
-		if a.mobileAction(c.Key(lib.id), iconNote, lib.name(), sub, lib == a.library).Clicked() {
-			a.mobile.sheetOpen = false
+		a.mobileAction(iconNote, lib.name(), sub, lib == a.library).OnClick(func() {
+			a.mobile.sheetOpen.Set(false)
 			a.switchSource(lib.id)
-		}
+		})
 	}
 }
-func (a *app) mobilePlaylists(c *ui.Context) {
+func (a *app) mobilePlaylists() {
 	lib := a.library
 	if tr := a.mobile.addSong; tr != nil {
 		lib = a.trackLib(tr)
@@ -361,89 +391,96 @@ func (a *app) mobilePlaylists(c *ui.Context) {
 	if lib == nil {
 		return
 	}
-	if a.mobile.addSong == nil {
-		ui.Box(c).Padding(12).Children(func() { segmented(c, &a.mobile.listTab, T("My Playlists"), T("Saved Playlists")) })
+	adding := a.mobile.addSong
+	if adding == nil {
+		ui.Box().Style(sty.Padding(12)).Children(func() { segmented(a.mobile.listTab, nil, T("My Playlists"), T("Saved Playlists")) })
 	}
-	list := lib.mine
-	if a.mobile.listTab == 1 && a.mobile.addSong == nil {
-		list = lib.saved
-	}
-	if len(list) == 0 {
-		a.mobileEmpty(c, T("Your music starts here"))
-	}
-	for _, pl := range list {
-		if a.mobile.addSong != nil && pl.Fixed {
-			continue
+	ui.Dynamic(func() {
+		lib.mineRev.Get()
+		list := lib.mine
+		if a.mobile.listTab.Get() == 1 && adding == nil {
+			list = lib.saved
 		}
-		if a.mobileAction(c.Key(pl.ID), iconPlaylist, pl.Name, "", false).Clicked() {
-			a.mobile.sheetOpen = false
-			if a.mobile.addSong != nil {
-				a.addTo(lib, pl.ID, a.mobile.addSong)
-				a.mobile.addSong = nil
-			} else {
-				a.open(route{page: pagePlaylist, src: lib.id, id: pl.ID})
+		if len(list) == 0 {
+			a.mobileEmpty(T("Your music starts here"))
+		}
+		for _, pl := range list {
+			if adding != nil && pl.Fixed {
+				continue
 			}
+			a.mobileAction(iconPlaylist, pl.Name, "", false).OnClick(func() {
+				a.mobile.sheetOpen.Set(false)
+				if adding != nil {
+					a.addTo(lib, pl.ID, adding)
+					a.mobile.addSong = nil
+				} else {
+					a.open(route{page: pagePlaylist, src: lib.id, id: pl.ID})
+				}
+			})
 		}
-	}
+	})
 }
-func (a *app) mobileComments(c *ui.Context) {
+
+func (a *app) mobileComments() {
 	tr := a.mobile.song
 	if tr == nil {
 		return
 	}
 	lib := a.trackLib(tr)
 	if lib == nil || !lib.can("comments") {
-		a.mobileEmpty(c, T("No comments yet"))
+		a.mobileEmpty(T("No comments yet"))
 		return
 	}
 	cs := a.commentsFor(tr)
-	ui.Scroll(c).Grow(1).MinHeight(0).TrackScroll(&cs.scroll).Children(func() {
-		ui.Column(c).Padding(0, 20, 24, 20).Gap(18).Children(func() {
-			for _, cm := range cs.list {
-				ui.Column(c.Key(cm.ID)).Gap(7).Children(func() {
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						a.avatar(c, cm.AvatarURL, 32, a.pal.card2)
-						ui.Text(c, cm.Author).FontSize(13).TextColor(a.pal.muted).SingleLine().Grow(1).MinWidth(0)
-						if cs.lib.can("likeComment") {
-							fg := a.pal.muted
-							if cm.Liked {
-								fg = a.pal.accent
+	ui.ScrollView().Style(sty.Grow(1), sty.MinHeight(0)).TrackScroll(cs.scroll).Children(func() {
+		ui.Column().Style(sty.Padding(0, 20, 24, 20), sty.Gap(18)).Children(func() {
+			ui.DynamicOn(cs.rev.Get, func(int) {
+				for _, cm := range cs.list {
+					ui.Column().Key(cm.ID).Style(sty.Gap(7)).Children(func() {
+						ui.Row().Style(sty.Gap(10), sty.Align(sty.Center)).Children(func() {
+							a.avatar(cm.AvatarURL, 32, a.pal.card2)
+							ui.Text(cm.Author).Style(sty.FontSize(13), sty.TextColor(a.pal.muted), sty.SingleLine(true), sty.Grow(1), sty.MinWidth(0))
+							if cs.lib.can("likeComment") {
+								fg := a.pal.muted
+								if cm.Liked {
+									fg = a.pal.accent
+								}
+								iconButton(iconThumb, 16, fg, T("Like")).Style(sty.Width(36), sty.Height(36)).OnClick(func() {
+									a.toggleCommentLike(cm.ID)
+								})
 							}
-							if iconButton(c, iconThumb, 16, fg, T("Like")).Size(36, 36).Clicked() {
-								a.toggleCommentLike(cm.ID)
-							}
-						}
-						ui.Text(c, fmt.Sprint(cm.Likes)).FontSize(11).TextColor(a.pal.faint)
+							ui.Text(fmt.Sprint(cm.Likes)).Style(sty.FontSize(11), sty.TextColor(a.pal.faint))
+						})
+						ui.Text(cm.Text).Style(sty.FontSize(14), sty.LineHeight(1.55), sty.TextColor(a.pal.text))
 					})
-					ui.Text(c, cm.Text).FontSize(14).LineHeight(1.55).TextColor(a.pal.text)
-				})
-			}
-			if cs.loading {
-				ui.Text(c, T("Loading…")).TextColor(a.pal.muted)
-			} else if cs.err != "" {
-				ui.Text(c, cs.err).TextColor(a.pal.muted)
-				if pillButton(c, nil, T("Retry"), a.pal.card2, a.pal.text).Clicked() {
-					a.loadComments()
 				}
-			} else if cs.more {
-				if pillButton(c, nil, T("Load More"), a.pal.card2, a.pal.text).Clicked() {
-					a.loadComments()
+				if cs.loading {
+					ui.Text(T("Loading…")).Style(sty.TextColor(a.pal.muted))
+				} else if cs.err != "" {
+					ui.Text(cs.err).Style(sty.TextColor(a.pal.muted))
+					pillButton(nil, T("Retry"), a.pal.card2, a.pal.text).OnClick(func() {
+						a.loadComments()
+					})
+				} else if cs.more {
+					pillButton(nil, T("Load More"), a.pal.card2, a.pal.text).OnClick(func() {
+						a.loadComments()
+					})
+				} else if len(cs.list) == 0 {
+					a.mobileEmpty(T("No comments yet"))
 				}
-			} else if len(cs.list) == 0 {
-				a.mobileEmpty(c, T("No comments yet"))
-			}
+			})
 		})
 	})
 	if lib.can("postComment") {
-		ui.Row(c).Padding(8, 20).Gap(8).Children(func() {
-			ui.TextInput(c, &cs.draft).Grow(1).MinWidth(0).Placeholder(T("Write a comment…"))
-			if pillButton(c, nil, T("Post"), a.pal.tint, a.pal.onTint).Disabled(cs.posting).Clicked() {
+		ui.Row().Style(sty.Padding(8, 20), sty.Gap(8)).Children(func() {
+			ui.TextInput(cs.draft).Placeholder(T("Write a comment…")).Style(sty.Grow(1), sty.MinWidth(0))
+			pillButton(nil, T("Post"), a.pal.tint, a.pal.onTint).Disabled(func() bool { cs.rev.Get(); return cs.posting }).OnClick(func() {
 				a.postComment(cs)
-			}
+			})
 		})
 	}
 }
-func (a *app) mobileSleepOptions(c *ui.Context) {
+func (a *app) mobileSleepOptions() {
 	for _, minutes := range []int{0, 15, 30, 45, 60, -1} {
 		label := T("Off")
 		if minutes == -1 {
@@ -452,12 +489,13 @@ func (a *app) mobileSleepOptions(c *ui.Context) {
 		if minutes > 0 {
 			label = Tf("%d minutes", minutes)
 		}
-		if a.mobileAction(c.Key(minutes), iconClock, label, "", minutes == 0 && a.mobile.sleepUntil.IsZero()).Clicked() {
+		a.mobileAction(iconClock, label, "", minutes == 0 && a.mobile.sleepUntil.IsZero()).OnClick(func() {
 			a.pl.StopAfterCurrent = minutes == -1
 			a.mobile.sleepGeneration++
 			gen := a.mobile.sleepGeneration
 			a.mobile.sleepUntil = time.Time{}
-			a.mobile.sheetOpen = false
+			defer bump(a.mobile.rev)
+			a.mobile.sheetOpen.Set(false)
 			if minutes > 0 {
 				a.mobile.sleepUntil = time.Now().Add(time.Duration(minutes) * time.Minute)
 				sessionAfter(time.Duration(minutes)*time.Minute, func() {
@@ -465,195 +503,216 @@ func (a *app) mobileSleepOptions(c *ui.Context) {
 						return
 					}
 					a.mobile.sleepUntil = time.Time{}
+					bump(a.mobile.rev)
 					if a.pl.Playing() {
 						a.pl.TogglePlay()
 					}
 					a.saveBackgroundState()
 				})
 			}
-		}
+		})
 	}
 }
-func (a *app) mobileInstallOptions(c *ui.Context) {
+func (a *app) mobileInstallOptions() {
 	for _, entry := range []struct {
 		label string
 		fn    func()
 	}{{T("From GitHub…"), a.askForRepo}, {T("From a Zip…"), func() { a.installFromDisk(false) }}, {T("From a Folder…"), func() { a.installFromDisk(true) }}} {
-		if a.mobileAction(c.Key(entry.label), iconPlus, entry.label, "", false).Disabled(a.installer.busy).Clicked() {
-			a.mobile.sheetOpen = false
+		a.mobileAction(iconPlus, entry.label, "", false).Disabled(func() bool { a.installer.rev.Get(); return a.installer.busy }).OnClick(func() {
+			a.mobile.sheetOpen.Set(false)
 			entry.fn()
-		}
+		})
 	}
 }
-func (a *app) mobileToggle(c *ui.Context, label, hint string, value *bool) {
-	ui.Row(c).Padding(14, 16).Gap(14).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, label).FontSize(14.5).FontWeight(600)
+func (a *app) mobileToggle(label, hint string, value *bool) {
+	on := func() bool { a.settingsRev.Get(); return *value }
+	ui.Row().Style(sty.Padding(14, 16), sty.Gap(14), sty.Align(sty.Center)).Children(func() {
+		ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(4)).Children(func() {
+			ui.Text(label).Style(sty.FontSize(14.5), sty.FontWeight(600))
 			if hint != "" {
-				ui.Text(c, hint).FontSize(12).TextColor(a.pal.muted)
+				ui.Text(hint).Style(sty.FontSize(12), sty.TextColor(a.pal.muted))
 			}
 		})
-		b := ui.ButtonBase(c).Size(46, 28).Shrink(0).Radius(14).Label(label)
-		bg := a.pal.faint
-		if *value {
-			bg = a.pal.accent
-		}
-		b.Background(bg)
+		b := ui.ButtonBase().Style(sty.Width(46), sty.Height(28), sty.NoShrink(true), sty.Radius(14), sty.Background(func() sty.Color {
+			if on() {
+				return a.pal.accent
+			}
+			return a.pal.faint
+		})).Role(ui.RoleSwitch).Checked(on).Label(label)
 		b.Children(func() {
-			x := float32(3)
-			if *value {
-				x = 21
-			}
-			ui.Box(c).Absolute().Left(b.AnimateTo("knob", x, ui.Snappy)).Top(3).Size(22, 22).Radius(11).Background(white)
+			x := a.mobileAnimateTo(func() float32 {
+				if on() {
+					return 21
+				}
+				return 3
+			}, ui.Snappy)
+			ui.Box().Style(sty.Position(sty.Absolute), sty.Left(x.Get), sty.Top(3), sty.Width(22), sty.Height(22), sty.Radius(11), sty.Background(white))
 		})
-		if b.Clicked() {
-			*value = !*value
-			a.changed()
-		}
+		b.OnClick(func() { *value = !*value; a.changed() })
 	})
 }
-func (a *app) mobileSettings(c *ui.Context) {
+
+func (a *app) mobileSettings() {
 	s := &a.settings
 	p := a.pal
-	choose := func(c *ui.Context, label, value string, options []string, fn func(string)) {
-		if a.mobileSettingChoice(c, label, value).Clicked() {
+	choose := func(label, value string, options []string, fn func(string)) {
+		a.mobileSettingChoice(label, value).OnClick(func() {
 			a.mobileChoose(label, options, value, fn)
-		}
+		})
 	}
 	group := func(title string, icon *ui.SVG, body func()) {
-		ui.Row(c).Gap(8).Padding(10, 4).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).Size(16, 16).TextColor(p.muted)
-			ui.Text(c, title).FontSize(12).FontWeight(700).TextColor(p.muted)
+		ui.Row().Style(sty.Gap(8), sty.Padding(10, 4), sty.Align(sty.Center)).Children(func() {
+			ui.Icon(icon).Style(sty.Width(16), sty.Height(16), sty.TextColor(p.muted))
+			ui.Text(title).Style(sty.FontSize(12), sty.FontWeight(700), sty.TextColor(p.muted))
 		})
-		ui.Column(c).Radius(22).Background(p.card).Padding(0, 4).Children(body)
+		ui.Column().Style(sty.Radius(22), sty.Background(p.card), sty.Padding(0, 4)).Children(body)
 	}
-	ui.Scroll(c).Grow(1).TrackScroll(&a.pageScroll).Children(func() {
-		ui.Column(c).Padding(8, 20, 24, 20).Gap(10).Children(func() {
-			group(T("General"), iconSettings, func() {
-				a.mobileToggle(c, T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), &s.LowOverhead)
-				names := []string{T("Follow System"), i18n.Languages[1].Name, "English"}
-				codes := []string{i18n.System, i18n.Chinese, i18n.English}
-				value := names[0]
-				for i, code := range codes {
-					if s.Language == code {
-						value = names[i]
-					}
-				}
-				choose(c, T("Language"), value, names, func(v string) {
-					for i, n := range names {
-						if n == v {
-							a.setLanguage(codes[i])
+	ui.ScrollView().Style(sty.Grow(1)).TrackScroll(a.pageScroll).Children(func() {
+		ui.Column().Style(sty.Padding(8, 20, 24, 20), sty.Gap(10)).Children(func() {
+			ui.DynamicOn(func() struct {
+				settings       int
+				cache, artwork int64
+				sleep          time.Time
+				stop           bool
+			} {
+				a.externalRev.Get()
+				a.mobile.rev.Get()
+				return struct {
+					settings       int
+					cache, artwork int64
+					sleep          time.Time
+					stop           bool
+				}{a.settingsRev.Get(), a.cacheUsed.Get(), a.imageCacheUsed, a.mobile.sleepUntil, a.pl.StopAfterCurrent}
+			}, func(_ struct {
+				settings       int
+				cache, artwork int64
+				sleep          time.Time
+				stop           bool
+			}) {
+				group(T("General"), iconSettings, func() {
+					a.mobileToggle(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), &s.LowOverhead)
+					names := []string{T("Follow System"), i18n.Languages[1].Name, "English"}
+					codes := []string{i18n.System, i18n.Chinese, i18n.English}
+					value := names[0]
+					for i, code := range codes {
+						if s.Language == code {
+							value = names[i]
 						}
 					}
-				})
-			})
-			group(T("Playback"), iconVolume, func() {
-				labels := []string{T("Standard"), T("High"), T("Lossless")}
-				qualities := []string{"standard", "high", "lossless"}
-				value := labels[1]
-				for i, q := range qualities {
-					if s.Quality == q {
-						value = labels[i]
-					}
-				}
-				choose(c, T("Quality"), value, labels, func(v string) {
-					for i, n := range labels {
-						if n == v {
-							s.Quality = qualities[i]
-							a.changed()
-						}
-					}
-				})
-				value = T("Off")
-				if a.pl.StopAfterCurrent {
-					value = T("After Current Song")
-				}
-				if !a.mobile.sleepUntil.IsZero() {
-					value = a.mobile.sleepUntil.Format("15:04")
-				}
-				if a.mobileAction(c, nil, T("Sleep Timer"), value, false).Clicked() {
-					a.mobileOpen("sleep")
-				}
-				a.mobileToggle(c, T("Top Comments in Quiet Parts"), "", &s.HotComments)
-				a.mobileToggle(c, T("Volume Normalization"), "", &s.Normalize)
-			})
-			group(T("Cache"), iconFolder, func() {
-				labels := []string{T("Off"), "1 GB", "2 GB", "5 GB"}
-				sizes := []int{0, 1024, 2048, 5120}
-				value := fmt.Sprintf("%d MB", s.CacheMB)
-				for i, size := range sizes {
-					if s.CacheMB == size {
-						value = labels[i]
-					}
-				}
-				choose(c, T("Song Cache"), value, labels, func(v string) {
-					for i, n := range labels {
-						if n == v {
-							s.CacheMB = sizes[i]
-							a.changed()
-							a.applyCacheLimit()
-						}
-					}
-				})
-				if a.mobileAction(c, nil, T("Clear Cache"), a.cacheUsage(), false).Clicked() {
-					a.mobileChoose(T("Clear Cache"), []string{T("Clear"), T("Cancel")}, "", func(v string) {
-						if v == T("Clear") {
-							a.clearCache()
+					choose(T("Language"), value, names, func(v string) {
+						for i, n := range names {
+							if n == v {
+								a.setLanguage(codes[i])
+							}
 						}
 					})
-				}
-				labels = make([]string, len(imageCacheLimits))
-				value = fmt.Sprintf("%d MB", s.ArtworkCacheMB)
-				for i, limit := range imageCacheLimits {
-					labels[i] = T(limit.label)
-					if s.ArtworkCacheMB == limit.mb {
-						value = labels[i]
-					}
-				}
-				choose(c, T("Artwork Cache"), value, labels, func(v string) {
-					for _, limit := range imageCacheLimits {
-						if v == T(limit.label) {
-							s.ArtworkCacheMB = limit.mb
-							a.changed()
-							a.applyImageCacheLimit()
+				})
+				group(T("Playback"), iconVolume, func() {
+					labels := []string{T("Standard"), T("High"), T("Lossless")}
+					qualities := []string{"standard", "high", "lossless"}
+					value := labels[1]
+					for i, q := range qualities {
+						if s.Quality == q {
+							value = labels[i]
 						}
 					}
-				})
-				if a.mobileAction(c, nil, T("Clear Artwork Cache"), cacheSizeUsage(a.imageCacheUsed), false).Clicked() {
-					a.mobileChoose(T("Clear Artwork Cache"), []string{T("Clear"), T("Cancel")}, "", func(v string) {
-						if v == T("Clear") {
-							a.clearImageCache()
+					choose(T("Quality"), value, labels, func(v string) {
+						for i, n := range labels {
+							if n == v {
+								s.Quality = qualities[i]
+								a.changed()
+							}
 						}
 					})
-				}
+					value = T("Off")
+					if a.pl.StopAfterCurrent {
+						value = T("After Current Song")
+					}
+					if !a.mobile.sleepUntil.IsZero() {
+						value = a.mobile.sleepUntil.Format("15:04")
+					}
+					a.mobileAction(nil, T("Sleep Timer"), value, false).OnClick(func() {
+						a.mobileOpen("sleep")
+					})
+					a.mobileToggle(T("Top Comments in Quiet Parts"), "", &s.HotComments)
+					a.mobileToggle(T("Volume Normalization"), "", &s.Normalize)
+				})
+				group(T("Cache"), iconFolder, func() {
+					labels := []string{T("Off"), "1 GB", "2 GB", "5 GB"}
+					sizes := []int{0, 1024, 2048, 5120}
+					value := fmt.Sprintf("%d MB", s.CacheMB)
+					for i, size := range sizes {
+						if s.CacheMB == size {
+							value = labels[i]
+						}
+					}
+					choose(T("Song Cache"), value, labels, func(v string) {
+						for i, n := range labels {
+							if n == v {
+								s.CacheMB = sizes[i]
+								a.changed()
+								a.applyCacheLimit()
+							}
+						}
+					})
+					a.mobileAction(nil, T("Clear Cache"), a.cacheUsage(), false).OnClick(func() {
+						a.mobileChoose(T("Clear Cache"), []string{T("Clear"), T("Cancel")}, "", func(v string) {
+							if v == T("Clear") {
+								a.clearCache()
+							}
+						})
+					})
+					labels = make([]string, len(imageCacheLimits))
+					value = fmt.Sprintf("%d MB", s.ArtworkCacheMB)
+					for i, limit := range imageCacheLimits {
+						labels[i] = T(limit.label)
+						if s.ArtworkCacheMB == limit.mb {
+							value = labels[i]
+						}
+					}
+					choose(T("Artwork Cache"), value, labels, func(v string) {
+						for _, limit := range imageCacheLimits {
+							if v == T(limit.label) {
+								s.ArtworkCacheMB = limit.mb
+								a.changed()
+								a.applyImageCacheLimit()
+							}
+						}
+					})
+					a.mobileAction(nil, T("Clear Artwork Cache"), cacheSizeUsage(a.imageCacheUsed), false).OnClick(func() {
+						a.mobileChoose(T("Clear Artwork Cache"), []string{T("Clear"), T("Cancel")}, "", func(v string) {
+							if v == T("Clear") {
+								a.clearImageCache()
+							}
+						})
+					})
+				})
+				group(T("Network"), iconSettings, func() {
+					labels := map[string]string{"system": T("System Proxy"), "none": T("No Proxy"), "custom": T("Custom Proxy")}
+					a.mobileAction(nil, T("Proxy"), labels[proxyMode(*s)], false).OnClick(func() {
+						a.proxyEdit = &proxyDraft{proxyMode(*s), s.ProxyURL}
+						a.mobileOpen("proxy")
+					})
+				})
+				group(T("About MYTide"), iconInfo, func() { a.aboutContent() })
 			})
-			group(T("Network"), iconSettings, func() {
-				labels := map[string]string{"system": T("System Proxy"), "none": T("No Proxy"), "custom": T("Custom Proxy")}
-				if a.mobileAction(c, nil, T("Proxy"), labels[proxyMode(*s)], false).Clicked() {
-					a.proxyEdit = &proxyDraft{proxyMode(*s), s.ProxyURL}
-					a.mobileOpen("proxy")
-				}
-			})
-			group(T("About MYTide"), iconInfo, func() { a.aboutContent(c) })
 		})
 	})
 }
 
-func (a *app) mobileProxySettings(c *ui.Context) {
-	a.proxySettings(c, func(label, desc string, control func()) {
-		settingsRowView(c, a.pal, label, desc, control)
+func (a *app) mobileProxySettings() {
+	a.proxySettings(func(label, desc string, control func()) {
+		settingsRowView(a.pal, label, desc, control)
 	})
 }
 
-func (a *app) mobileSettingChoice(c *ui.Context, label, value string) ui.Element {
-	b := ui.ButtonBase(c).MinHeight(54).Padding(12, 12).Gap(12).AlignItems(ui.Center).Label(label).TextColor(a.pal.text)
-	if b.Pressed() {
-		b.Background(a.pal.press)
-	}
+func (a *app) mobileSettingChoice(label, value string) ui.Element {
+	b := ui.ButtonBase().Style(sty.MinHeight(54), sty.Padding(12, 12), sty.Gap(12), sty.Align(sty.Center), sty.TextColor(a.pal.text)).Label(label)
+	b.Style(sty.Pressed(sty.Background(a.pal.press)))
 	b.Children(func() {
-		ui.Text(c, label).FontSize(14.5).FontWeight(600).Grow(1).MinWidth(0)
-		ui.Text(c, value).FontSize(12.5).TextColor(a.pal.muted).MaxWidthPercent(45).SingleLine()
-		ui.Icon(c, iconArrowRight).Size(14, 14).TextColor(a.pal.faint)
+		ui.Text(label).Style(sty.FontSize(14.5), sty.FontWeight(600), sty.Grow(1), sty.MinWidth(0))
+		ui.Text(value).Style(sty.FontSize(12.5), sty.TextColor(a.pal.muted), sty.MaxWidth(sty.Percent(45)), sty.SingleLine(true))
+		ui.Icon(iconArrowRight).Style(sty.Width(14), sty.Height(14), sty.TextColor(a.pal.faint))
 	})
 	return b
 }

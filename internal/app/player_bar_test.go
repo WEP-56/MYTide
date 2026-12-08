@@ -24,9 +24,9 @@ func TestPlayerBarLayoutBounds(t *testing.T) {
 func TestPlayerBarResize(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "A long song name for truncation"), song("2", "Another")})
-	tt := ui.NewTester(a.view, 1280, 800)
+	tt := ui.NewTester(a.view, float32(1280), float32(800))
 	for _, w := range []int{1280, 1000, 720, 751, 752, 991, 992, 1280} {
-		tt.SetSize(w, 800)
+		tt.Resize(float32(w), float32(800))
 		settled(tt)
 		for _, label := range []string{T("Play/Pause"), T("Playback Queue"), T("Progress"), T("Open Now Playing")} {
 			r, ok := tt.Find(label)
@@ -40,10 +40,10 @@ func TestPlayerBarResize(t *testing.T) {
 		if err := tt.Click(T("Playback Queue")); err != nil {
 			t.Fatal(err)
 		}
-		if !a.queueOpen {
+		if !a.queueOpen.Get() {
 			t.Fatal("queue failed to open")
 		}
-		a.queueOpen = false
+		a.queueOpen.Set(false)
 		if a.pl.Current().ID != "1" {
 			t.Fatal("resize changed current track")
 		}
@@ -54,10 +54,10 @@ func TestPlayerBarResize(t *testing.T) {
 func TestPlayerBarMorph(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "Song")})
-	tt := ui.NewTester(a.view, 880, 800)
+	tt := ui.NewTester(a.view, float32(880), float32(800))
 	settled(tt)
 	before, _ := tt.Find(T("Play/Pause"))
-	tt.SetSize(720, 800)
+	tt.Resize(float32(720), float32(800))
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	tt.Frame()
@@ -72,7 +72,7 @@ func TestPlayerBarMorph(t *testing.T) {
 		t.Fatal("animation changed playback")
 	}
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.SetSize(880, 800)
+	tt.Resize(float32(880), float32(800))
 	tt.Frame()
 	r, _ := tt.Find(T("Play/Pause"))
 	if r.X != before.X {
@@ -84,7 +84,7 @@ func TestPlayerBarMorph(t *testing.T) {
 func TestSidebarUsesOnlySourceNavigation(t *testing.T) {
 	a := newTestApp()
 	fake(a).info.Navigation = []music.NavItem{{Title: "Only source page", Page: "custom"}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	settled(tt)
 	for _, label := range []string{T("Explore"), T("Library")} {
 		if _, ok := tt.Find(label); ok {
@@ -94,7 +94,7 @@ func TestSidebarUsesOnlySourceNavigation(t *testing.T) {
 	if err := tt.Click("Only source page"); err != nil {
 		t.Fatal(err)
 	}
-	if a.route.page != pageBrowse || a.route.id != "custom" {
+	if a.route.Get().page != pageBrowse || a.route.Get().id != "custom" {
 		t.Fatal("plugin navigation no longer works")
 	}
 }
@@ -104,13 +104,13 @@ func TestPlayerBarFrames(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
 	a.pl.Cue(framesTracks(a))
-	tt := ui.NewTester(a.view, 1280, 800)
+	tt := ui.NewTester(a.view, float32(1280), float32(800))
 	for _, w := range []int{1280, 880, 720} {
-		tt.SetSize(w, 800)
+		tt.Resize(float32(w), float32(800))
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("player-bar-%d.png", w), tt.Image())
 	}
-	tt.SetSize(1280, 800)
+	tt.Resize(float32(1280), float32(800))
 	tt.Frame()
 	tt.Advance(120 * time.Millisecond)
 	tt.Frame()

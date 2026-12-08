@@ -1,6 +1,7 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
@@ -9,99 +10,98 @@ import (
 )
 
 // tideFeature uses the source's actual songs for both the hero and its picks.
-func (a *app) tideFeature(c *ui.Context, sec *music.Section, pageID string, at int, now time.Time) {
-	songs := sec.Tracks
-	if len(songs) == 0 {
-		return
-	}
-	w, _ := c.Size()
-	ours, playing := a.dailyPlaying(songs)
-	ui.Row(c).Height(dailyHeight).Shrink(0).AlignItems(ui.Stretch).Gap(20).Children(func() {
-		card := ui.ButtonBase(c.Key("daily")).Grow(7).Basis(0).Height(dailyHeight).Radius(36).Clip().Background(ui.Hex("#f2b84b")).TextColor(ui.Hex("#282722")).Label(sec.Title)
-		card.Children(func() {
-			if w >= 1240 {
-				ui.Box(c).Absolute().Right(-40).Top(30).Size(240, 240).Radius(120).Background(ui.Hex("#dfa335")).PassThrough()
-				for i := min(2, len(songs)-1); i >= 0; i-- {
-					n := i
-					size := float32(152 - 18*i)
-					ui.Box(c.Key(i)).Absolute().Right(float32(22+40*i)).Top(float32(78+10*i)).Size(size, size).Rotate(float32(-9*i)).Radius(22).PassThrough().Shadow(0, 12, 28, -8, a.pal.cardShade).Children(func() { a.coverFill(c, songs[n].Album.ImageURL, 400, 22) })
-				}
-			}
-			ui.Column(c).Fill().Padding(30).Gap(12).Children(func() {
-				ui.Text(c, i18n.Today(now)).FontSize(12).Bold()
-				ui.Text(c, sec.Title).FontSize(34).Bold().MaxWidth(260).MaxLines(2).LineHeight(1.15)
-				ui.Text(c, dailyArtists(songs)).FontSize(13).MaxWidth(230).MaxLines(2)
-				ui.Spacer(c)
-				ui.Row(c).Children(func() { a.dailyPlayButton(c.Key("play"), songs, ours, playing) })
-			})
-		})
-		if card.Clicked() {
-			if sec.MorePage != "" {
-				a.open(route{page: pageBrowse, id: sec.MorePage})
-			} else {
-				a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(at)})
-			}
+func (a *app) tideFeature(sec *music.Section, pageID string, at int, now time.Time) {
+	ui.Dynamic(func() {
+		c := ui.Current()
+		songs := sec.Tracks
+		if len(songs) == 0 {
+			return
 		}
-		ui.Column(c).Grow(4).Basis(0).Height(dailyHeight).Gap(14).Children(func() {
-			shuffle := ui.ButtonBase(c.Key("featured-shuffle")).Height(100).Padding(20).Radius(28).Background(a.pal.accent).Label(T("Shuffle"))
-			shuffle.Children(func() {
-				ui.Column(c).Gap(7).Children(func() {
-					ui.Text(c, T("Shuffle")).FontSize(22).Bold().TextColor(white)
-					ui.Text(c, i18n.Songs(len(songs))).FontSize(13).TextColor(white.Alpha(0.8))
+		w := c.Size().Get().Width
+		ours := ui.NewMemo(func() bool { a.ps.queueRev.Get(); a.ps.track.Get(); ours, _ := a.dailyPlaying(songs); return ours })
+		playing := ui.NewMemo(func() bool { return ours.Get() && a.ps.playing.Get() })
+		ui.Row().Style(sty.Height(dailyHeight), sty.NoShrink(true), sty.Align(sty.Stretch), sty.Gap(20)).Children(func() {
+			card := ui.ButtonBase().Key("daily").Style(sty.Grow(7), sty.Basis(0), sty.Height(dailyHeight), sty.Radius(36), sty.Overflow(sty.Clip), sty.Background(sty.Hex("#f2b84b")), sty.TextColor(sty.Hex("#282722"))).Label(sec.Title)
+			card.Children(func() {
+				if w >= 1240 {
+					ui.Box().Style(sty.Position(sty.Absolute), sty.Right(-40), sty.Top(30), sty.Width(240), sty.Height(240), sty.Radius(120), sty.Background(sty.Hex("#dfa335"))).PassThrough(true)
+					for i := min(2, len(songs)-1); i >= 0; i-- {
+						n := i
+						size := float32(152 - 18*i)
+						ui.Box().Key(i).Style(sty.Position(sty.Absolute), sty.Right(float32(22+40*i)), sty.Top(float32(78+10*i)), sty.Width(size), sty.Height(size), sty.Radius(22), sty.Shadow(sty.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -8, Color: a.pal.cardShade})).Style(sty.Rotate(float32(-9 * i))).PassThrough(true).Children(func() { a.coverFill(songs[n].Album.ImageURL, 400, 22) })
+					}
+				}
+				ui.Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Padding(30), sty.Gap(12)).Children(func() {
+					ui.Text(i18n.Today(now)).Style(sty.FontSize(12), sty.FontWeight(sty.Bold))
+					ui.Text(sec.Title).Style(sty.FontSize(34), sty.FontWeight(sty.Bold), sty.MaxWidth(260), sty.MaxLines(2), sty.LineHeight(1.15))
+					ui.Text(dailyArtists(songs)).Style(sty.FontSize(13), sty.MaxWidth(230), sty.MaxLines(2))
+					ui.Spacer()
+					ui.Row().Children(func() {
+						a.dailyPlayButton(songs, ours, playing)
+					})
 				})
 			})
-			if shuffle.Clicked() {
-				a.pl.PlayShuffled(songs)
-			}
-			ui.Column(c).Grow(1).Padding(10).Radius(28).Background(tideSurface(a.pal)).Children(func() {
-				for i := 0; i < min(3, len(songs)); i++ {
-					tr := songs[i]
-					b := ui.ButtonBase(c.Key(tr.ID)).Grow(1).PaddingX(8).Gap(10).AlignItems(ui.Center).Radius(16).Label(tr.Name)
-					if b.Hovered() {
-						b.Background(a.pal.hover)
-					}
-					b.Children(func() {
-						ui.Text(c, strconv.Itoa(i+1)).FontSize(13).Bold().TextColor(a.pal.accent).Width(14)
-						ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-							ui.Text(c, tr.Name).FontSize(14).Bold().SingleLine()
-							ui.Text(c, tr.ArtistNames()).FontSize(12).TextColor(a.pal.muted).SingleLine()
-						})
-					})
-					if b.Clicked() {
-						a.pl.PlayQueue(songs, i)
-					}
+			card.OnClick(func() {
+				if sec.MorePage != "" {
+					a.open(route{page: pageBrowse, id: sec.MorePage})
+				} else {
+					a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(at)})
 				}
+			})
+			ui.Column().Style(sty.Grow(4), sty.Basis(0), sty.Height(dailyHeight), sty.Gap(14)).Children(func() {
+				shuffle := ui.ButtonBase().Key("featured-shuffle").Style(sty.Height(100), sty.Padding(20), sty.Radius(28), sty.Background(a.pal.accent)).Label(T("Shuffle"))
+				shuffle.Children(func() {
+					ui.Column().Style(sty.Gap(7)).Children(func() {
+						ui.Text(T("Shuffle")).Style(sty.FontSize(22), sty.FontWeight(sty.Bold), sty.TextColor(white))
+						ui.Text(i18n.Songs(len(songs))).Style(sty.FontSize(13), sty.TextColor(white.Alpha(0.8)))
+					})
+				})
+				shuffle.OnClick(func() {
+					a.pl.PlayShuffled(songs)
+				})
+				ui.Column().Style(sty.Grow(1), sty.Padding(10), sty.Radius(28), sty.Background(tideSurface(a.pal))).Children(func() {
+					for i := 0; i < min(3, len(songs)); i++ {
+						tr := songs[i]
+						b := ui.ButtonBase().Key(tr.ID).Style(sty.Grow(1), sty.Padding(0, 8, 0, 8), sty.Gap(10), sty.Align(sty.Center), sty.Radius(16)).Label(tr.Name)
+						b.Style(sty.Hover(sty.Background(a.pal.hover)))
+						b.Children(func() {
+							ui.Text(strconv.Itoa(i+1)).Style(sty.FontSize(13), sty.FontWeight(sty.Bold), sty.TextColor(a.pal.accent), sty.Width(14))
+							ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+								ui.Text(tr.Name).Style(sty.FontSize(14), sty.FontWeight(sty.Bold), sty.SingleLine(true))
+								ui.Text(tr.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(a.pal.muted), sty.SingleLine(true))
+							})
+						})
+						b.OnClick(func() {
+							a.pl.PlayQueue(songs, i)
+						})
+					}
+				})
 			})
 		})
 	})
 }
 
-func tideSurface(p palette) ui.Color {
-	if p.dark {
-		return ui.Hex("#2a2927")
-	}
-	return white
+func tideSurface(p palette) sty.Color {
+	return p.card
 }
 
 // Recent tiles start the selected song with the same visible list as its queue.
-func (a *app) tideRecent(c *ui.Context, tracks []music.Track) {
-	ui.Grid(c).Columns(a.columns(c, 260)).Gap(12).Children(func() {
+func (a *app) tideRecent(tracks []music.Track) {
+	ui.Box().Style(sty.Columns(sty.Repeat(a.columns(260), sty.Fr(1))), sty.Gap(12)).Children(func() {
 		for i, tr := range tracks {
-			b := ui.ButtonBase(c.Key(tr.Source + "/" + tr.ID)).Height(76).Padding(10).Gap(14).Radius(22).AlignItems(ui.Center).Label(tr.Name).Background(tideSurface(a.pal))
-			if b.Hovered() {
-				b.Background(a.pal.accent.Alpha(0.1))
-			}
+			b := ui.ButtonBase().Key(tr.Source+"/"+tr.ID).Style(sty.Height(76), sty.Padding(10), sty.Gap(14), sty.Radius(22), sty.Align(sty.Center), sty.Background(tideSurface(a.pal))).Label(tr.Name)
+			b.Style(sty.Hover(sty.Background(a.pal.accent.Alpha(0.1))))
 			b.Children(func() {
-				a.cover(c, tr.Album.ImageURL, 120, 56, 14)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, tr.Name).FontSize(14).Bold().SingleLine()
-					ui.Text(c, tr.ArtistNames()).FontSize(12).TextColor(a.pal.muted).SingleLine()
+				a.cover(tr.Album.ImageURL, 120, 56, 14)
+				ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(4)).Children(func() {
+					ui.Text(tr.Name).Style(sty.FontSize(14), sty.FontWeight(sty.Bold), sty.SingleLine(true))
+					ui.Text(tr.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(a.pal.muted), sty.SingleLine(true))
 				})
-				ui.Icon(c, iconPlay).Size(16, 16).TextColor(a.pal.accent)
+				ui.Icon(iconPlay).Style(sty.Width(16), sty.Height(16), sty.TextColor(a.pal.accent))
 			})
-			if b.Clicked() {
+			b.OnClick(func() {
 				a.pl.PlayTrack(tracks, i)
-			}
+			})
 		}
 	})
 }

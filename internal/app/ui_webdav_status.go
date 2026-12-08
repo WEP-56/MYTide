@@ -3,11 +3,21 @@ package app
 import (
 	"context"
 	"github.com/egoist/mygo"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/davsync"
 )
 
-func (a *app) webDAVSummary(c *ui.Context) {
+func (a *app) webDAVSummary() {
+	ui.Dynamic(func() {
+		a.externalRev.Get()
+		a.ps.playing.Get()
+		a.ps.loading.Get()
+		a.webDAVSummaryBody()
+	})
+}
+
+func (a *app) webDAVSummaryBody() {
 	d := &a.dav
 	heading := T("Set up cloud sync")
 	switch {
@@ -18,21 +28,21 @@ func (a *app) webDAVSummary(c *ui.Context) {
 	case d.config.Secret != "":
 		heading = T("Connection saved")
 	}
-	ui.Text(c, heading).FontSize(16).FontWeight(600)
+	ui.Text(heading).Style(sty.FontSize(16), sty.FontWeight(600))
 	if d.config.Secret != "" {
-		ui.Text(c, d.config.URL).FontSize(12).TextColor(a.pal.muted).SingleLine()
+		ui.Text(d.config.URL).Style(sty.FontSize(12), sty.TextColor(a.pal.muted), sty.SingleLine(true))
 	}
 	if d.status != "" {
-		ui.Text(c, d.status).FontSize(12).LineHeight(1.5)
+		ui.Text(d.status).Style(sty.FontSize(12), sty.LineHeight(1.5))
 	}
 	if !d.last.IsZero() {
-		ui.Text(c, Tf("Last sync: %s", d.last.Local().Format("2006-01-02 15:04"))).FontSize(12).TextColor(a.pal.muted)
+		ui.Text(Tf("Last sync: %s", d.last.Local().Format("2006-01-02 15:04"))).Style(sty.FontSize(12), sty.TextColor(a.pal.muted))
 	}
 	if d.pendingListening != nil {
-		ui.Text(c, T("A cloud playback queue is available. Restore it when you are ready; current playback stays unchanged.")).FontSize(12).TextColor(a.pal.muted)
-		if ui.Button(c.Key("restore-cloud-queue"), T("Restore cloud queue and source")).Disabled(d.busy || d.saving || a.pl.Playing() || a.pl.Loading()).Clicked() {
+		ui.Text(T("A cloud playback queue is available. Restore it when you are ready; current playback stays unchanged.")).Style(sty.FontSize(12), sty.TextColor(a.pal.muted))
+		ui.Button(T("Restore cloud queue and source")).Key("restore-cloud-queue").Disabled(d.busy || d.saving || a.pl.Playing() || a.pl.Loading()).OnClick(func() {
 			a.restoreCloudListening()
-		}
+		})
 	}
 }
 
@@ -46,6 +56,7 @@ func (a *app) cancelWebDAV() {
 }
 
 func (a *app) setWebDAVAutomatic(on bool) {
+	defer bump(a.externalRev)
 	d := &a.dav
 	if d.busy || d.saving {
 		return
@@ -82,11 +93,19 @@ func (a *app) syncProgress(ctx context.Context, message string) {
 	})
 }
 
-func (a *app) webDAVPluginList(c *ui.Context) {
+func (a *app) webDAVPluginList() {
+	ui.Dynamic(func() {
+		a.externalRev.Get()
+		a.libsRev.Get()
+		a.webDAVPluginListBody()
+	})
+}
+
+func (a *app) webDAVPluginListBody() {
 	if len(a.dav.entries) == 0 {
 		return
 	}
-	ui.Text(c, T("Synchronized plugins")).FontSize(14).FontWeight(600).Margin(8, 0, 0, 0)
+	ui.Text(T("Synchronized plugins")).Style(sty.FontSize(14), sty.FontWeight(600), sty.Margin(8, 0, 0, 0))
 	for _, e := range a.dav.entries {
 		installed := false
 		name := e.ID
@@ -103,9 +122,9 @@ func (a *app) webDAVPluginList(c *ui.Context) {
 		if e.Deleted() && !installed {
 			continue
 		}
-		ui.Row(c.Key("sync-plugin-"+e.ID)).Gap(10).Padding(10, 0).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, name).FontSize(13).SingleLine()
+		ui.Row().Key("sync-plugin-"+e.ID).Style(sty.Gap(10), sty.Padding(10, 0), sty.Align(sty.Center)).Children(func() {
+			ui.Column().Style(sty.Grow(1), sty.MinWidth(0)).Children(func() {
+				ui.Text(name).Style(sty.FontSize(13), sty.SingleLine(true))
 				state := T("Waiting to install")
 				if installed {
 					state = T("Installed on this device")
@@ -116,12 +135,12 @@ func (a *app) webDAVPluginList(c *ui.Context) {
 				if reason := a.dav.unsupported[e.ID]; reason != "" {
 					state = T("Skipped on this device") + ": " + reason
 				}
-				ui.Text(c, state).FontSize(11).TextColor(a.pal.muted)
+				ui.Text(state).Style(sty.FontSize(11), sty.TextColor(a.pal.muted))
 			})
 			if !installed && !e.Deleted() {
-				if ui.Button(c.Key("remove-sync"), T("Remove from sync")).Disabled(a.dav.busy || a.installer.removing > 0).Clicked() {
+				ui.Button(T("Remove from sync")).Key("remove-sync").Disabled(a.dav.busy || a.installer.removing > 0).OnClick(func() {
 					confirmCloudRemoval(a, name, func() { a.removeCloudPlugin(e) })
-				}
+				})
 			}
 		})
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/davsync"
 	"mygo-music/internal/music"
@@ -166,6 +167,7 @@ func readDAVCredentials(c webDAVConfig) (webDAVCredentials, error) {
 }
 
 func (a *app) saveWebDAV() {
+	defer bump(a.externalRev)
 	d := &a.dav
 	if d.busy || d.saving || a.installer.removing > 0 {
 		return
@@ -245,65 +247,81 @@ func (a *app) saveWebDAV() {
 	}()
 }
 
-func (a *app) webDAVSettings(c *ui.Context) {
+func (a *app) webDAVSettings() {
 	a.initWebDAV()
+	type formState struct {
+		config                        webDAVConfig
+		loaded, busy, saving, editing bool
+	}
+	// Keep text fields mounted across unrelated background updates. Drafts
+	// remain local until saving, while connection transitions rebuild the form.
+	ui.DynamicOn(func() formState {
+		a.externalRev.Get()
+		d := &a.dav
+		return formState{d.config, d.loaded, d.busy, d.saving, d.editing}
+	}, func(formState) { a.webDAVForm() })
+}
+
+func (a *app) webDAVForm() {
 	d := &a.dav
-	ui.Column(c.Key("webdav-form")).Padding(16).Gap(12).Children(func() {
-		a.webDAVSummary(c)
-		ui.Text(c, T("Sync plugins, sign-ins and optional playback state in the background. Deletions sync across devices. Incompatible plugins are skipped locally; your current playback is never replaced automatically.")).FontSize(12).TextColor(a.pal.muted).LineHeight(1.5)
+	ui.Column().Key("webdav-form").Style(sty.Padding(16), sty.Gap(12)).Children(func() {
+		a.webDAVSummary()
+		ui.Text(T("Sync plugins, sign-ins and optional playback state in the background. Deletions sync across devices. Incompatible plugins are skipped locally; your current playback is never replaced automatically.")).Style(sty.FontSize(12), sty.TextColor(a.pal.muted), sty.LineHeight(1.5))
 		connected := d.config.Secret != ""
 		if connected {
-			ui.Row(c).Gap(10).Wrap().Children(func() {
+			ui.Row().Style(sty.Gap(10), sty.Wrap(true)).Children(func() {
 				label := T("Sync now")
 				if d.failed {
 					label = T("Retry sync")
 				}
-				if ui.Button(c.Key("dav-run"), label).Disabled(d.busy || d.saving).Clicked() {
+				ui.Button(label).Key("dav-run").Disabled(d.busy || d.saving).OnClick(func() {
 					a.runWebDAV(true)
+				})
+				if d.busy {
+					ui.Button(T("Cancel sync")).Key("dav-cancel").OnClick(a.cancelWebDAV)
 				}
-				if d.busy && ui.Button(c.Key("dav-cancel"), T("Cancel sync")).Clicked() {
-					a.cancelWebDAV()
-				}
-				if ui.Button(c.Key("dav-edit"), T("Connection settings")).Disabled(d.busy || d.saving).Clicked() {
+				ui.Button(T("Connection settings")).Key("dav-edit").Disabled(d.busy || d.saving).OnClick(func() {
 					d.editing = !d.editing
-				}
+					bump(a.externalRev)
+				})
 			})
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, T("Automatic sync")).FontSize(13).Grow(1)
+			ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+				ui.Text(T("Automatic sync")).Style(sty.FontSize(13), sty.Grow(1))
 				on := d.config.Enabled
-				if ui.Switch(c.Key("dav-auto"), &on).Label(T("Automatic sync")).Disabled(d.busy || d.saving).Changed() {
+				boundSwitch(&on).Key("dav-auto").Label(T("Automatic sync")).Disabled(d.busy || d.saving).OnChange(func() {
 					a.setWebDAVAutomatic(on)
-				}
+				})
 			})
 		}
 		if connected && !d.editing {
-			a.webDAVPluginList(c)
+			a.webDAVPluginList()
 			return
 		}
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Sync playback queue, position and music source")).FontSize(13).Grow(1)
+		ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+			ui.Text(T("Sync playback queue, position and music source")).Style(sty.FontSize(13), sty.Grow(1))
 			on := !d.draft.PluginOnly
-			if ui.Switch(c.Key("dav-listening"), &on).Label(T("Sync playback queue, position and music source")).Disabled(d.busy || d.saving).Changed() {
+			boundSwitch(&on).Key("dav-listening").Label(T("Sync playback queue, position and music source")).Disabled(d.busy || d.saving).OnChange(func() {
 				d.draft.PluginOnly = !on
-			}
+			})
 		})
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Sync search history (optional)")).FontSize(13).Grow(1)
-			ui.Switch(c.Key("dav-search-history"), &d.draft.SyncSearchHistory).Label(T("Sync search history (optional)")).Disabled(d.busy || d.saving)
+		ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+			ui.Text(T("Sync search history (optional)")).Style(sty.FontSize(13), sty.Grow(1))
+			boundSwitch(&d.draft.SyncSearchHistory).Key("dav-search-history").Label(T("Sync search history (optional)")).Disabled(d.busy || d.saving)
 		})
-		ui.Text(c, T("Off by default. When enabled, merge the latest 20 searches; clearing history also clears it on synchronized devices.")).FontSize(12).TextColor(a.pal.muted)
+		ui.Text(T("Off by default. When enabled, merge the latest 20 searches; clearing history also clears it on synchronized devices.")).Style(sty.FontSize(12), sty.TextColor(a.pal.muted))
 		field := func(key, label string, value *string, secret bool) {
 			// Connection drafts never mutate the active account until saved.
-			ui.Text(c, T(label)).FontSize(12).FontWeight(600)
-			f := ui.TextInput(c.Key(key), value).Label(T(label)).WidthPercent(100).Disabled(!d.loaded || d.busy || d.saving)
+			ui.Text(T(label)).Style(sty.FontSize(12), sty.FontWeight(600))
+			f := boundText(value)
+			f.Key(key).Label(T(label)).Style(sty.Width(sty.Percent(100))).Disabled(!d.loaded || d.busy || d.saving)
 			if mobileShell {
-				f.MinHeight(44)
+				f.Style(sty.MinHeight(44))
 			}
 			if key == "dav-url" {
 				f.Placeholder("https://example.com/dav")
 			}
 			if secret {
-				f.Password()
+				f.Password(true)
 				if d.config.Secret != "" {
 					f.Placeholder(T("Leave blank to keep saved value"))
 				}
@@ -313,41 +331,42 @@ func (a *app) webDAVSettings(c *ui.Context) {
 		field("dav-user", "WebDAV username", &d.draft.Username, false)
 		field("dav-password", "WebDAV password", &d.password, true)
 		if !connected {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, T("Automatic sync")).FontSize(13).Grow(1)
-				ui.Switch(c.Key("dav-enabled"), &d.draft.Enabled).Label(T("Automatic sync")).Disabled(!d.loaded || d.busy || d.saving)
+			ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {
+				ui.Text(T("Automatic sync")).Style(sty.FontSize(13), sty.Grow(1))
+				boundSwitch(&d.draft.Enabled).Key("dav-enabled").Label(T("Automatic sync")).Disabled(!d.loaded || d.busy || d.saving)
 			})
 		}
-		ui.Row(c).Gap(10).Wrap().Children(func() {
-			if ui.Button(c.Key("dav-save"), T("Save and sync")).Disabled(!d.loaded || d.busy || d.saving).Clicked() {
+		ui.Row().Style(sty.Gap(10), sty.Wrap(true)).Children(func() {
+			ui.Button(T("Save and sync")).Key("dav-save").Disabled(!d.loaded || d.busy || d.saving).OnClick(func() {
 				a.saveWebDAV()
+			})
+			if !connected {
+				ui.Button(T("Sync now")).Key("dav-run-form").Disabled(!d.loaded || d.busy || d.saving || d.config.Secret == "").OnClick(func() { a.runWebDAV(true) })
 			}
-			if !connected && ui.Button(c.Key("dav-run-form"), T("Sync now")).Disabled(!d.loaded || d.busy || d.saving || d.config.Secret == "").Clicked() {
-				a.runWebDAV(true)
-			}
-			if !connected && d.busy && ui.Button(c.Key("dav-cancel"), T("Cancel sync")).Clicked() {
-				a.cancelWebDAV()
+			if !connected && d.busy {
+				ui.Button(T("Cancel sync")).Key("dav-cancel").OnClick(a.cancelWebDAV)
 			}
 		})
-		a.webDAVPluginList(c)
+		a.webDAVPluginList()
 	})
 }
 
-func (a *app) cloudSyncPage(c *ui.Context) {
-	ui.Scroll(c.Key("cloud-sync-page")).Grow(1).MinHeight(0).TrackScroll(&a.pageScroll).Children(func() {
-		ui.Column(c).Padding(20, 20, playerBarHeight+32, 20).Gap(18).MaxWidth(720).WidthPercent(100).Children(func() {
+func (a *app) cloudSyncPage() {
+	ui.ScrollView().Key("cloud-sync-page").Style(sty.Grow(1), sty.MinHeight(0)).TrackScroll(a.pageScroll).Children(func() {
+		ui.Column().Style(sty.Padding(20, 20, playerBarHeight+32, 20), sty.Gap(18), sty.MaxWidth(720), sty.Width(sty.Percent(100))).Children(func() {
 			if !mobileShell {
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconCloud).Size(24, 24).TextColor(a.pal.accent)
-					ui.Text(c, T("Cloud Sync")).FontSize(24).FontWeight(700)
+				ui.Row().Style(sty.Gap(10), sty.Align(sty.Center)).Children(func() {
+					ui.Icon(iconCloud).Style(sty.Width(24), sty.Height(24), sty.TextColor(a.pal.accent))
+					ui.Text(T("Cloud Sync")).Style(sty.FontSize(24), sty.FontWeight(700))
 				})
 			}
-			ui.Column(c).Radius(22).Background(a.pal.card).Children(func() { a.webDAVSettings(c) })
+			ui.Column().Style(sty.Radius(22), sty.Background(a.pal.card)).Children(func() { a.webDAVSettings() })
 		})
 	})
 }
 
 func (a *app) runWebDAV(manual bool) {
+	defer bump(a.externalRev)
 	d := &a.dav
 	if d.busy {
 		d.rerun = true
@@ -786,8 +805,8 @@ func (a *app) syncAccountRestored(p *plugin.Plugin, account *music.Account, view
 			if account != nil {
 				a.loadMine(lib)
 				a.loadHome(lib)
-				if a.route.src == lib.id {
-					a.load(a.route)
+				if a.route.Get().src == lib.id {
+					a.load(a.route.Get())
 				}
 			}
 			return
@@ -799,6 +818,6 @@ func (a *app) webDAVBlocksPluginChange() bool {
 	if !a.dav.busy {
 		return false
 	}
-	a.toast = T("Wait for WebDAV sync to finish, or cancel it in Cloud Sync")
+	a.toast.Set(T("Wait for WebDAV sync to finish, or cancel it in Cloud Sync"))
 	return true
 }

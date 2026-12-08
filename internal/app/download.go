@@ -59,7 +59,7 @@ func (a *app) download(tr music.Track) {
 			if !saved {
 				return
 			}
-			a.toast = Tf("Downloaded %s", tr.Name)
+			a.toast.Set(Tf("Downloaded %s", tr.Name))
 		})
 	}()
 }

@@ -1,11 +1,11 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
@@ -35,43 +35,50 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 	if d == nil {
 		d = &browseData{}
 		lib.browses[page] = d
+		trimCache(lib.browses, 24, page)
 	}
 	if d.loading || d.page != nil && !again && time.Since(d.at) <= listsFresh {
 		return
 	}
 	d.loading, d.err = true, ""
+	bump(lib.pageRev)
 	go func() {
 		b, err := answered(lib.src.Browse(page))
 		a.post(func() {
 			d.loading = false
 			if err != nil {
 				d.err = a.problem(lib, err, T("Couldn't load this page"))
+				bump(lib.pageRev)
 				return
 			}
 			d.page, d.at = b, time.Now()
+			bump(lib.pageRev)
 		})
 	}()
 }
 
-func (a *app) browsePage(c *ui.Context) {
+func (a *app) browsePage() {
 	lib := a.library
-	id := a.route.id
-	d := lib.browses[id]
-	if d == nil || d.page == nil {
-		if d != nil && !d.loading {
-			a.centered(c, d.err, func() { a.loadBrowse(lib, id, true) })
+	id := a.route.Peek().id
+	ui.Dynamic(func() {
+		lib.pageRev.Get()
+		d := lib.browses[id]
+		if d == nil || d.page == nil {
+			if d != nil && !d.loading {
+				a.centered(d.err, func() { a.loadBrowse(lib, id, true) })
+				return
+			}
+			a.trackSkeleton(a.pageShimmer(), true, func() {})
 			return
 		}
-		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) {})
-		return
-	}
-	a.browseRows(c, d.page, id, func(c *ui.Context) { a.browseHeader(c, d.page) })
+		a.browseRows(d.page, id, func() { a.browseHeader(d.page) })
+	})
 }
 
 // browseHeader heads a page the source made up: its title, and what it says
 // of it, a line to each line. With a picture, it's of someone, and headed as
 // an artist's page is.
-func (a *app) browseHeader(c *ui.Context, page *music.Browse) {
+func (a *app) browseHeader(page *music.Browse) {
 	p := a.pal
 	var lines []string
 	for line := range strings.SplitSeq(page.Description, "\n") {
@@ -81,39 +88,39 @@ func (a *app) browseHeader(c *ui.Context, page *music.Browse) {
 	}
 	about := func() {
 		for i, line := range lines {
-			t := ui.Text(c.Key(i), line).FontSize(13).TextColor(p.muted).MaxLines(2).LineHeight(1.45)
+			t := ui.Text(line).Key(i).Style(sty.FontSize(13), sty.TextColor(p.muted), sty.MaxLines(2), sty.LineHeight(1.45))
 			if i == 0 {
-				t.Margin(2, 0, 0, 0)
+				t.Style(sty.Margin(2, 0, 0, 0))
 			}
 		}
 	}
 	if page.ImageURL == "" {
 		if len(lines) == 0 {
 			if page.Title != "" {
-				a.heading(c, page.Title, page.Subtitle)
+				a.heading(page.Title, page.Subtitle)
 			}
 			return
 		}
-		ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
+		ui.Column().Style(sty.Gap(4), sty.Margin(0, 0, 18, 0)).Children(func() {
 			if page.Subtitle != "" {
-				ui.Text(c, page.Subtitle).FontSize(12).FontWeight(600).TextColor(p.muted).LetterSpacing(0.4)
+				ui.Text(page.Subtitle).Style(sty.FontSize(12), sty.FontWeight(600), sty.TextColor(p.muted), sty.LetterSpacing(0.4))
 			}
-			ui.Text(c, page.Title).FontSize(30).FontWeight(700).LetterSpacing(-0.6)
+			ui.Text(page.Title).Style(sty.FontSize(30), sty.FontWeight(700), sty.LetterSpacing(-0.6))
 			about()
 		})
 		return
 	}
 	// As far below as an artist's sections are, as its first title keeps
 	// none of its own.
-	ui.Row(c).Gap(28).AlignItems(ui.End).Margin(0, 0, 34, 0).Children(func() {
-		ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, page.ImageURL, 600, artistPhotoSize/2)
+	ui.Row().Style(sty.Gap(28), sty.Align(sty.End), sty.Margin(0, 0, 34, 0)).Children(func() {
+		ui.Box().Style(sty.Width(artistPhotoSize), sty.Height(artistPhotoSize), sty.Radius(artistPhotoSize/2), sty.Shadow(sty.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
+			a.coverFill(page.ImageURL, 600, artistPhotoSize/2)
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+		ui.Column().Style(sty.Grow(1), sty.Shrink(1), sty.MinWidth(0), sty.Gap(8)).Children(func() {
 			if page.Subtitle != "" {
-				ui.Text(c, page.Subtitle).FontSize(12).FontWeight(600).TextColor(p.accent)
+				ui.Text(page.Subtitle).Style(sty.FontSize(12), sty.FontWeight(600), sty.TextColor(p.accent))
 			}
-			ui.Text(c, page.Title).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.Text(page.Title).Style(sty.FontSize(30), sty.FontWeight(800), sty.LetterSpacing(-0.6), sty.MaxLines(2), sty.LineHeight(1.2))
 			about()
 		})
 	})
@@ -179,69 +186,85 @@ func browseLayout(page *music.Browse, pageID string, cols int) []browseRow {
 	return rows
 }
 
+type browseListItem struct {
+	header      bool
+	row         browseRow
+	cols        int
+	featureNext bool
+}
+
 // browseRows shows a page under a header, which scrolls with it.
-func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, header func(c *ui.Context)) {
+func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
+	c := ui.Current()
 	if mobileShell {
-		a.mobileBrowse(c, page, pageID, header)
+		a.mobileBrowse(page, pageID, header)
 		return
 	}
-	cols := a.columns(c, 156)
-	layout := browseLayout(page, pageID, cols)
-	top, bottom := a.insets(c)
-	a.underTop, a.underBottom = true, true
-	rows := len(layout) + 1
+	top, bottom := a.insets()
 	now := c.Now()
-	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
-		if i == 0 {
-			ui.Column(c).PaddingX(12).Children(func() {
-				a.startMark(c)
-				header(c)
-			})
+	items := ui.NewMemoFunc(func() []browseListItem {
+		cols := a.columns(156)
+		layout := browseLayout(page, pageID, cols)
+		out := make([]browseListItem, 0, len(layout)+1)
+		out = append(out, browseListItem{header: true, cols: cols})
+		for i, r := range layout {
+			nextSame := i+1 < len(layout) && layout[i+1].section == r.section
+			out = append(out, browseListItem{row: r, cols: cols, featureNext: nextSame})
+		}
+		return out
+	}, nil)
+
+	l := ui.List(items, func(it browseListItem) browseListItem { return it }, func(it browseListItem, _ ui.ListRow) {
+		if it.header {
+			ui.Column().Style(sty.Padding(0, 12, 0, 12)).Children(header)
 			return
 		}
-		if i == rows-1 {
-			defer a.endMark(c)
-		}
-		r := layout[i-1]
+		r := it.row
 		sec := &page.Sections[r.section]
 		switch r.kind {
 		case rowFeature:
 			// What else its section has follows it untitled, as the card has
 			// the title, so the card keeps it off as rows of cards keep apart.
 			below := float32(0)
-			if i < len(layout) && layout[i].section == r.section {
+			if it.featureNext {
 				below = cardRowGap
 			}
-			ui.Box(c).Padding(0, 12, below, 12).Children(func() { a.tideFeature(c, sec, pageID, r.section, now) })
+			ui.Box().Style(sty.Padding(0, 12, below, 12)).Children(func() { a.tideFeature(sec, pageID, r.section, now) })
 		case rowTitle:
-			a.browseTitle(c, sec, r.section == 0)
+			a.browseTitle(sec, r.section == 0)
 		case rowTrack:
-			a.trackRow(c, sec.Tracks, r.from, true, "")
+			a.trackRow(sec.Tracks, r.from, true, "")
 		case rowEmpty:
-			ui.Column(c).Margin(0, 12, cardRowGap, 12).Children(func() { a.empty(c, sec.Empty) })
+			ui.Column().Style(sty.Margin(0, 12, cardRowGap, 12)).Children(func() { a.empty(sec.Empty) })
 		default:
-			a.cardRow(c, sec, r, cols)
+			a.cardRow(sec, r, it.cols)
 		}
-	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+	}).Style(
+		sty.Grow(1),
+		sty.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12),
+	)
+	l.Key(a.route.Peek()).TrackScroll(a.pageScroll).ScrollbarInsets(sty.Pad(top, 0, bottom, 0))
 }
 
 // browseTitle is a section's title, with a way to all of it if there's more.
-func (a *app) browseTitle(c *ui.Context, sec *music.Section, first bool) {
+func (a *app) browseTitle(sec *music.Section, first bool) {
 	margin := float32(34)
 	if first {
 		margin = 0
 	}
-	ui.Row(c).Margin(margin, 12, 14, 12).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, sec.Title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1).Shrink(1).MinWidth(0)
+	ui.Row().Style(sty.Margin(margin, 12, 14, 12), sty.Align(sty.Baseline)).Children(func() {
+		ui.Text(sec.Title).Style(sty.FontSize(19), sty.FontWeight(700), sty.LetterSpacing(-0.3), sty.Grow(1), sty.Shrink(1), sty.MinWidth(0))
 		if sec.MorePage != "" {
-			more := ui.ButtonBase(c.Key("more")).Padding(2, 8).Radius(6).FocusRing(false).Label(T("See All"))
-			if more.Hovered() {
-				more.Background(a.pal.hover)
-			}
-			more.Children(func() { ui.Text(c, T("See All")).FontSize(13).TextColor(a.pal.muted) })
-			if more.Clicked() {
+			more := ui.ButtonBase().Key("more").Style(
+				sty.Padding(2, 8), sty.Radius(6),
+				sty.Hover(sty.Background(a.pal.hover)),
+			).FocusRing(false).Label(T("See All"))
+			more.Children(func() {
+				ui.Text(T("See All")).Style(sty.FontSize(13), sty.TextColor(a.pal.muted))
+			})
+			more.OnClick(func() {
 				a.open(route{page: pageBrowse, id: sec.MorePage})
-			}
+			})
 		}
 	})
 }
@@ -251,25 +274,26 @@ const cardRowGap = 28
 
 // cardRow is a row of a section's cards, which keep their columns whatever
 // the number in the last row.
-func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int) {
-	ui.Grid(c).Columns(cols).GapX(20).Margin(0, 12, cardRowGap, 12).Children(func() {
+func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
+	ui.Box().Style(sty.Columns(sty.Repeat(cols, sty.Fr(1))), sty.GapX(20), sty.Margin(0, 12, cardRowGap, 12)).Children(func() {
 		for i := r.from; i < r.to; i++ {
 			switch r.kind {
 			case rowAlbums:
-				a.albumCard(c.Key(sec.Albums[i].ID), &sec.Albums[i])
+				a.albumCard(&sec.Albums[i])
 			case rowArtists:
-				a.artistCard(c.Key(sec.Artists[i].ID), &sec.Artists[i])
+				a.artistCard(&sec.Artists[i])
 			case rowPlaylists:
-				a.playlistCard(c.Key(sec.Playlists[i].ID), &sec.Playlists[i])
+				a.playlistCard(&sec.Playlists[i])
 			case rowShows:
-				a.showCard(c.Key(sec.Shows[i].ID), &sec.Shows[i])
+				a.showCard(&sec.Shows[i])
 			case rowStations:
-				a.stationCard(c.Key(sec.Stations[i].ID), &sec.Stations[i])
+				a.stationCard(&sec.Stations[i])
 			case rowLinks:
 				l := &sec.Links[i]
-				if a.coverCard(c.Key(l.Page), l.Title, l.ImageURL, l.Subtitle, nil) {
-					a.open(route{page: pageBrowse, id: l.Page})
-				}
+				page := l.Page
+				a.coverCard(l.Title, l.ImageURL, l.Subtitle, nil, func() {
+					a.open(route{page: pageBrowse, id: page})
+				}).Key(page)
 			}
 		}
 	})
@@ -293,34 +317,37 @@ func (a *app) sectionOf(r route) *music.Section {
 // sectionPage lists the tracks of a section the feature card shows only a few
 // of. It's headed as the card is: the day over the first cover's colors, and
 // the day's date over the title.
-func (a *app) sectionPage(c *ui.Context) {
-	sec := a.sectionOf(a.route)
-	if sec == nil {
-		a.centered(c, T("This page is gone"), nil)
-		return
-	}
-	p := a.pal
+func (a *app) sectionPage() {
+	c := ui.Current()
+	r := a.route.Peek()
+	lib := a.library
 	now := c.Now()
-	title := sec.PageTitle
-	if title == "" {
-		title = sec.Title
-	}
-	about := i18n.Songs(len(sec.Tracks))
-	if sec.Subtitle != "" {
-		about += " · " + sec.Subtitle
-	}
-	a.trackRows(c, sec.Tracks, true, func(c *ui.Context) {
-		if mobileShell {
-			a.mobileListHeader(c, title, sec.Subtitle, "", sec.Tracks)
+	ui.Dynamic(func() {
+		lib.homeRev.Get()
+		lib.pageRev.Get()
+		sec := a.sectionOf(r)
+		if sec == nil {
+			a.centered(T("This page is gone"), nil)
 			return
 		}
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			a.dayCover(c, sec.Tracks, now)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, i18n.Today(now)).FontSize(12).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted).MaxLines(1)
-				ui.Text(c, title).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				ui.Text(c, about).FontSize(13).TextColor(p.muted).MaxLines(2)
-				ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() { a.playButtons(c, sec.Tracks) })
+		p := a.pal
+		title := sec.PageTitle
+		if title == "" {
+			title = sec.Title
+		}
+		about := i18n.Songs(len(sec.Tracks))
+		if sec.Subtitle != "" {
+			about += " · " + sec.Subtitle
+		}
+		a.trackRows(sec.Tracks, true, func() {
+			ui.Row().Style(sty.Gap(28), sty.Align(sty.End), sty.Padding(0, 0, 26, 0)).Children(func() {
+				a.dayCover(sec.Tracks, now)
+				ui.Column().Style(sty.Grow(1), sty.Shrink(1), sty.MinWidth(0), sty.Gap(8)).Children(func() {
+					ui.Text(i18n.Today(now)).Style(sty.FontSize(12), sty.FontWeight(600), sty.LetterSpacing(0.3), sty.TextColor(p.muted), sty.MaxLines(1))
+					ui.Text(title).Style(sty.FontSize(30), sty.FontWeight(800), sty.LetterSpacing(-0.6), sty.MaxLines(2), sty.LineHeight(1.2))
+					ui.Text(about).Style(sty.FontSize(13), sty.TextColor(p.muted), sty.MaxLines(2))
+					ui.Row().Style(sty.Gap(10), sty.Margin(8, 0, 0, 0)).Children(func() { a.playButtons(sec.Tracks) })
+				})
 			})
 		})
 	})

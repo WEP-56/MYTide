@@ -18,7 +18,7 @@ func longHome(a *app) {
 	for i := range 40 {
 		a.mine = append(a.mine, music.Playlist{ID: fmt.Sprint(i + 1), Name: "歌单", Mine: true})
 	}
-	a.mineCollapsed = true
+	a.mineCollapsed.Set(true)
 }
 
 // The edges over a page show while content is under them: at the foot of a
@@ -26,22 +26,22 @@ func longHome(a *app) {
 func TestScrollEdgesFollowContent(t *testing.T) {
 	a := newTestApp()
 	longHome(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
-	if a.underTop {
+	if a.underTop.Peek() {
 		t.Error("top edge shows before scrolling")
 	}
-	if !a.underBottom {
+	if !a.underBottom.Peek() {
 		t.Error("no bottom edge over a long page")
 	}
-	tt.Scroll(800, 400, 0, 100000)
+	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()
-	if !a.underTop {
+	if !a.underTop.Peek() {
 		t.Error("no top edge after scrolling")
 	}
-	if a.underBottom {
+	if a.underBottom.Peek() {
 		t.Error("bottom edge shows at the end of the page")
 	}
 }
@@ -50,10 +50,10 @@ func TestScrollEdgesFollowContent(t *testing.T) {
 func TestShortPageHasNoEdges(t *testing.T) {
 	a := newTestApp()
 	a.mine = []music.Playlist{{ID: "1", Name: "歌单", Mine: true}}
-	tt := ui.NewTester(a.view, 1200, 1400)
+	tt := ui.NewTester(a.view, float32(1200), float32(1400))
 	tt.Frame()
-	if a.underTop || a.underBottom {
-		t.Errorf("edges on a page that fits: top %v bottom %v", a.underTop, a.underBottom)
+	if a.underTop.Peek() || a.underBottom.Peek() {
+		t.Errorf("edges on a page that fits: top %v bottom %v", a.underTop.Peek(), a.underBottom.Peek())
 	}
 }
 
@@ -65,7 +65,7 @@ func TestAccountMenuKeepsPlayerEdge(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "小明"}
 	longHome(a)
-	tt := ui.NewTester(a.view, 1000, 700)
+	tt := ui.NewTester(a.view, float32(1000), float32(700))
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()

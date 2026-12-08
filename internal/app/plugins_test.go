@@ -3,12 +3,13 @@ package app
 import (
 	"errors"
 	"fmt"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
 	"mygo-music/internal/plugin"
@@ -24,11 +25,16 @@ type communityAsk struct {
 // asked, which a test reads once the answer has been posted.
 func fakeCommunity(t *testing.T, answer func(query string, page int) (*plugin.CommunityPage, error)) *[]communityAsk {
 	t.Helper()
-	var asked []communityAsk
+	var (
+		mu    sync.Mutex
+		asked []communityAsk
+	)
 	was := fetchCommunity
 	t.Cleanup(func() { fetchCommunity = was })
 	fetchCommunity = func(query string, page int) (*plugin.CommunityPage, error) {
+		mu.Lock()
 		asked = append(asked, communityAsk{query, page})
+		mu.Unlock()
 		return answer(query, page)
 	}
 	return &asked
@@ -67,7 +73,7 @@ func TestCommunityInstallsAPlugin(t *testing.T) {
 	addFake(a, githubPlugin(t))
 	libs := len(a.allLibs)
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 
 	if err := tt.Click("App Menu"); err != nil {
@@ -78,8 +84,8 @@ func TestCommunityInstallsAPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.route.page != pagePlugins || a.route.id != "" {
-		t.Fatalf("on %+v", a.route)
+	if a.route.Peek().page != pagePlugins || a.route.Peek().id != "" {
+		t.Fatalf("on %+v", a.route.Peek())
 	}
 	if len(*asked) != 0 {
 		t.Error("asked GitHub before the Community tab showed")
@@ -98,11 +104,11 @@ func TestCommunityInstallsAPlugin(t *testing.T) {
 	if got := wait(t, fetched, "the download"); got != "x/radio" {
 		t.Fatalf("downloaded %q", got)
 	}
-	if a.route.page != pagePlugins || a.route.id != communityTab {
-		t.Errorf("left the tab for %+v", a.route)
+	if a.route.Peek().page != pagePlugins || a.route.Peek().id != communityTab {
+		t.Errorf("left the tab for %+v", a.route.Peek())
 	}
 	runPost(t, ch)
-	if !a.installer.open || a.installer.pending == nil || a.installer.pending.Manifest.ID != "radio" {
+	if !a.installer.open.Peek() || a.installer.pending == nil || a.installer.pending.Manifest.ID != "radio" {
 		t.Fatalf("asks about %v", a.installer.pending)
 	}
 	if len(a.allLibs) != libs {
@@ -119,8 +125,8 @@ func TestCommunityInstallsAPlugin(t *testing.T) {
 	tt.Frame()
 	a.back()
 	tt.Frame()
-	if a.route.id != communityTab {
-		t.Errorf("back went to %+v", a.route)
+	if a.route.Peek().id != communityTab {
+		t.Errorf("back went to %+v", a.route.Peek())
 	}
 	if len(*asked) != 1 {
 		t.Errorf("asked GitHub %v, coming back to the page", *asked)
@@ -140,7 +146,7 @@ func TestCommunityRetries(t *testing.T) {
 	})
 	a := newTestApp()
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	openCommunity(t, tt)
 	runPost(t, ch)
@@ -171,7 +177,7 @@ func TestInstallShowsThePlugin(t *testing.T) {
 	fetchPlugin = func(_, dir string) (*plugin.Pending, error) { return plugin.Open(src, dir) }
 	a := newTestApp()
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	openCommunity(t, tt)
 	runPost(t, ch)
@@ -186,8 +192,8 @@ func TestInstallShowsThePlugin(t *testing.T) {
 	}
 	until(t, ch, func() bool { return a.installer.marked == "shown" })
 	tt.Frame()
-	if a.route != (route{page: pagePlugins, src: "fake"}) {
-		t.Errorf("shows %+v, not the Installed tab", a.route)
+	if a.route.Peek() != (route{page: pagePlugins, src: "fake"}) {
+		t.Errorf("shows %+v, not the Installed tab", a.route.Peek())
 	}
 	if _, ok := tt.Find("Enable Shown"); !ok {
 		t.Errorf("the plugin isn't on the tab: %q", tt.Texts())
@@ -215,9 +221,9 @@ func TestInstalledScrollsIntoView(t *testing.T) {
 	}
 	a.enabledChanged()
 	last := a.allLibs[len(a.allLibs)-1]
-	a.route = route{page: pagePlugins, src: "fake", id: communityTab}
+	a.route.Set(route{page: pagePlugins, src: "fake", id: communityTab})
 	const h = 800
-	tt := ui.NewTester(a.view, 1200, h)
+	tt := ui.NewTester(a.view, float32(1200), float32(h))
 	settled(tt)
 	a.showInstalled(last.id)
 	settled(tt)
@@ -243,7 +249,7 @@ func TestCommunityPages(t *testing.T) {
 	})
 	a := newTestApp()
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	openCommunity(t, tt)
 	runPost(t, ch)
@@ -262,9 +268,17 @@ func TestCommunityPages(t *testing.T) {
 // letter; emptied, the list is of all the plugins again. An answer to a search
 // that another took the place of is dropped, as it was asked for first.
 func TestCommunitySearch(t *testing.T) {
+	cleared := make(chan struct{}, 1)
+	releaseClear := make(chan struct{})
+	emptyCount := 0
 	asked := fakeCommunity(t, func(q string, _ int) (*plugin.CommunityPage, error) {
 		switch q {
 		case "":
+			emptyCount++
+			if emptyCount == 2 {
+				cleared <- struct{}{}
+				<-releaseClear
+			}
 			return &plugin.CommunityPage{Listings: []plugin.Listing{{Repo: "x/a", Name: "a"}, {Repo: "x/b", Name: "b"}}}, nil
 		case "radio":
 			return &plugin.CommunityPage{Listings: []plugin.Listing{{Repo: "x/radio", Name: "radio"}}}, nil
@@ -273,7 +287,7 @@ func TestCommunitySearch(t *testing.T) {
 	})
 	a := newTestApp()
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	openCommunity(t, tt)
 	runPost(t, ch)
@@ -303,10 +317,12 @@ func TestCommunitySearch(t *testing.T) {
 	if err := tt.Click("Clear Search"); err != nil {
 		t.Fatal(err)
 	}
+	wait(t, cleared, "cleared search")
 	tt.Frame()
 	tt.Type("zzz")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
+	close(releaseClear)
 	runPost(t, ch)
 	runPost(t, ch)
 	settled(tt)
@@ -328,12 +344,12 @@ func TestCommunityFrame(t *testing.T) {
 		{Repo: "x/radio", Name: "radio", Owner: "x", Avatar: "cover:1", Description: "Thousands of internet radio stations.", Stars: 42},
 		{Repo: "y/podcasts", Name: "podcasts", Owner: "y", Avatar: "cover:2", Stars: 3},
 	}
-	for i, c := range [][2]ui.Color{{ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)}, {ui.RGB(30, 140, 100), ui.RGB(230, 200, 90)}, {ui.RGB(120, 60, 160), ui.RGB(240, 150, 80)}} {
+	for i, c := range [][2]sty.Color{{sty.RGB(40, 90, 170), sty.RGB(220, 120, 160)}, {sty.RGB(30, 140, 100), sty.RGB(230, 200, 90)}, {sty.RGB(120, 60, 160), sty.RGB(240, 150, 80)}} {
 		a.art.art[sized(fmt.Sprintf("cover:%d", i), 108)] = &artwork{bmp: ui.NewBitmap(coverImage(c[0], c[1]))}
 	}
 	a.community.paged.loaded = true
-	a.route = route{page: pagePlugins, src: "fake", id: communityTab}
-	tt := ui.NewTester(a.view, 1180, 780)
+	a.route.Set(route{page: pagePlugins, src: "fake", id: communityTab})
+	tt := ui.NewTester(a.view, float32(1180), float32(780))
 	settled(tt)
 	saveFrame(t, dir, "community.png", tt.Image())
 }

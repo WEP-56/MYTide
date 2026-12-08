@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"image"
 	"image/color"
 	"image/draw"
@@ -10,8 +12,6 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
@@ -27,7 +27,7 @@ func TestLikeFromPlayerBar(t *testing.T) {
 	a.account = &music.Account{ID: "1", Name: "小明"}
 	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Advance(time.Second)
 	tt.Frame()
 
@@ -67,7 +67,7 @@ func TestLikeEpisode(t *testing.T) {
 	fake(a).likeEpisode = func(id string, like bool) error { calls <- call{id, like}; return nil }
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{{ID: "13", Name: "第一期", ShowID: "5", Duration: 600000}})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if ids := wait(t, asked, "whether the episode is liked"); !slices.Equal(ids, []string{"13"}) {
@@ -102,15 +102,15 @@ func TestNoLikeForEpisodeSourceCantLike(t *testing.T) {
 	fake(a).like = func(string, bool) error { t.Error("liked the episode as a song"); return nil }
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{{ID: "13", Name: "第一期", ShowID: "5", Duration: 600000}})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Like"); err == nil {
 		t.Error("the episode has a heart")
 	}
 	a.likeCurrent()
-	if a.liked["13"] || a.toast != "" {
-		t.Errorf("liked %v, toast %q", a.liked["13"], a.toast)
+	if a.liked["13"] || a.toast.Get() != "" {
+		t.Errorf("liked %v, toast %q", a.liked["13"], a.toast.Get())
 	}
 }
 
@@ -194,7 +194,7 @@ func TestLikeGoesBack(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	settled(tt)
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
@@ -203,8 +203,8 @@ func TestLikeGoesBack(t *testing.T) {
 		t.Fatal("the heart did not fill at once")
 	}
 	runPost(t, ch)
-	if a.liked["7"] || a.toast == "" {
-		t.Errorf("liked %v, toast %q", a.liked["7"], a.toast)
+	if a.liked["7"] || a.toast.Get() == "" {
+		t.Errorf("liked %v, toast %q", a.liked["7"], a.toast.Get())
 	}
 }
 
@@ -217,7 +217,7 @@ func TestLikeEpisodeRow(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.liked = map[string]bool{"40": true}
 	a.open(route{page: pageShow, id: "5"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if _, ok := tt.Find("Unlike"); !ok {
 		t.Fatal("the liked episode shows no heart")
@@ -226,7 +226,7 @@ func TestLikeEpisodeRow(t *testing.T) {
 		t.Fatal("a heart shows with the pointer on no episode")
 	}
 	r, _ := tt.Find(a.shows["5"].episodes[2].Name)
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
@@ -245,13 +245,13 @@ func TestLikeCurrent(t *testing.T) {
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	a.account = &music.Account{ID: "1"}
 	a.likeCurrent()
-	liking := a.toast
+	liking := a.toast.Get()
 	if !a.liked["7"] || liking == "" {
 		t.Fatalf("liked %v, toast %q", a.liked["7"], liking)
 	}
 	a.likeCurrent()
-	if a.liked["7"] || a.toast == "" || a.toast == liking {
-		t.Fatalf("unliked: liked %v, toast %q", a.liked["7"], a.toast)
+	if a.liked["7"] || a.toast.Get() == "" || a.toast.Get() == liking {
+		t.Fatalf("unliked: liked %v, toast %q", a.liked["7"], a.toast.Get())
 	}
 }
 
@@ -270,7 +270,7 @@ func TestLikedPagePaging(t *testing.T) {
 		return &music.Page{Tracks: []music.Track{song("4", "四")}}, nil
 	}
 	a.account = &music.Account{ID: "1"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.Frame()
 	if err := tt.Click("Liked Songs"); err != nil {
 		t.Fatal(err)
@@ -313,7 +313,7 @@ func TestLikeBurstFrames(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{song("7", "宝船")})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.SetDark(true)
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -371,8 +371,12 @@ func stageFrames(t *testing.T, style, path string) {
 		}},
 		{Start: 30560, End: 37140, Text: "曾经的那些发生过的开心和难过", Translation: "The joy and sorrow that once happened"},
 	}}))
-	a.nowPlaying, a.npPane = true, paneStage
-	tt := ui.NewTester(a.view, 1200, 800)
+	{
+		mygoValue0, mygoValue1 := true, paneStage
+		a.nowPlaying.Set(mygoValue0)
+		a.npPane.Set(mygoValue1)
+	}
+	tt := ui.NewTester(a.view, float32(1200), float32(800))
 	tt.SetDark(true)
 	tt.Advance(time.Second)
 	moments := []time.Duration{12900, 13300, 13800, 14600, 15900, 17300, 17900, 18500, 26000}
@@ -400,7 +404,7 @@ func stageFrames(t *testing.T, style, path string) {
 func coveredSong(a *app) music.Track {
 	tr := song("7", "Northern Lights", "Solveig")
 	tr.Album = music.Album{ID: "8", Name: "Polar Night", ImageURL: "cover:polar"}
-	giveCover(a, tr.Album.ImageURL, coverImage(ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)))
+	giveCover(a, tr.Album.ImageURL, coverImage(sty.RGB(40, 90, 170), sty.RGB(220, 120, 160)))
 	return tr
 }
 
@@ -415,8 +419,8 @@ func TestBackdropFrame(t *testing.T) {
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]Written by Solveig\n[00:15.00]The sky goes green at the edges\n[00:20.00]And everyone stops to look\n[00:25.00]Nobody says a word\n[00:30.00]Nobody needs to",
 		"[00:15.00]天边泛起了绿光\n[00:20.00]所有人都停下来看\n[00:25.00]没有人说话\n[00:30.00]也不需要说话"))
 	a.pl.Seek(2500 * time.Millisecond)
-	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1000, 680)
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, float32(1000), float32(680))
 	tt.SetDark(true)
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -506,7 +510,7 @@ func TestPlayerBarWidths(t *testing.T) {
 	var strip *image.RGBA
 	y := 0
 	for i, w := range widths {
-		tt := ui.NewTester(a.view, w, 600)
+		tt := ui.NewTester(a.view, float32(w), float32(600))
 		tt.Frame()
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / float32(w)
@@ -530,8 +534,8 @@ func TestVolumePopoverFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.pl.Cue([]music.Track{song("7", "迷星叫", "MyGO!!!!!")})
-		a.volume = 0.63
-		tt := ui.NewTester(a.view, 1000, 600)
+		a.volume.Set(0.63)
+		tt := ui.NewTester(a.view, float32(1000), float32(600))
 		tt.SetDark(dark)
 		tt.Frame()
 		r, ok := tt.Find("Volume")
@@ -541,8 +545,8 @@ func TestVolumePopoverFrames(t *testing.T) {
 		tt.Click("Volume")
 		tt.Advance(time.Second)
 		tt.Frame()
-		if !a.volumeOpen || !tt.HasText("63%") {
-			t.Fatalf("popover not open: %v %q", a.volumeOpen, tt.Texts())
+		if !a.volumeOpen.Get() || !tt.HasText("63%") {
+			t.Fatalf("popover not open: %v %q", a.volumeOpen.Get(), tt.Texts())
 		}
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / 1000
@@ -568,11 +572,11 @@ func TestSegmentedFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.settings.Appearance = "light"
-		tt := ui.NewTester(a.embeddedSettingsPage, 760, 1200)
+		tt := ui.NewTester(a.appearancePage, float32(760), float32(1200))
 		tt.SetScale(2)
 		tt.SetDark(dark)
 		tt.Frame()
-		r, ok := tt.Find("System")
+		r, ok := tt.Find(T("Follow System"))
 		if !ok {
 			t.Fatal("no segmented control")
 		}

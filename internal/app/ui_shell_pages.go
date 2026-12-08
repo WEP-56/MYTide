@@ -1,94 +1,107 @@
 package app
 
 import (
-	"strings"
-
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
+	"strings"
 )
 
 // Connect the new shell routes to existing source data and native controls.
-func (a *app) explorePage(c *ui.Context) {
-	if a.library.home != nil && len(a.library.home.Sections) > 0 {
-		a.browseRows(c, a.library.home, "", func(c *ui.Context) { a.heading(c, T("Explore"), a.name()) })
-		return
-	}
-	a.scrollPage(c, func() {
-		a.heading(c, T("Explore"), a.name())
-		if a.library.homeLoading {
-			a.empty(c, T("Loading…"))
+func (a *app) explorePage() {
+	ui.Dynamic(func() {
+		a.libSig.Get()
+		a.library.homeRev.Get()
+		a.library.mineRev.Get()
+		if a.library.home != nil && len(a.library.home.Sections) > 0 {
+			a.browseRows(a.library.home, "", func() { a.heading(T("Explore"), a.name()) })
 			return
 		}
-		if a.library.homeErr != "" {
-			ui.Text(c, a.library.homeErr).TextColor(a.pal.muted)
-			if pillButton(c, iconRefresh, T("Retry"), a.pal.card2, a.pal.text).Clicked() {
-				a.loadHome(a.library)
+		a.scrollPage(func() {
+			a.heading(T("Explore"), a.name())
+			if a.library.homeLoading {
+				a.empty(T("Loading…"))
+				return
 			}
-		}
-		if pillButton(c, iconPlug, T("Explore music plugins"), a.pal.accent, a.pal.onAccent).Clicked() {
-			a.open(route{page: pagePlugins, id: communityTab})
-		}
-		for _, item := range a.sidebarItems() {
-			if item.route.page == pageHome {
-				continue
+			if a.library.homeErr != "" {
+				ui.Text(a.library.homeErr).Style(sty.TextColor(a.pal.muted))
+				pillButton(iconRefresh, T("Retry"), a.pal.card2, a.pal.text).OnClick(func() {
+					a.loadHome(a.library)
+				})
 			}
-			a.navItem(c, item.icon, item.label, item.route)
-		}
+			pillButton(iconPlug, T("Explore music plugins"), a.pal.accent, a.pal.onAccent).OnClick(func() {
+				a.open(route{page: pagePlugins, id: communityTab})
+			})
+			for _, item := range a.sidebarItems() {
+				if item.route.page == pageHome {
+					continue
+				}
+				a.navItem(item.icon, item.label, item.route)
+			}
+		})
 	})
 }
 
-func (a *app) libraryPage(c *ui.Context) {
-	a.scrollPage(c, func() {
-		a.heading(c, T("Library"), a.name())
-		if a.library.id == local.ID {
-			ui.Row(c).Gap(12).Children(func() {
-				for _, item := range []struct{ id, label string }{{"songs", "Songs"}, {"albums", "Albums"}, {"artists", "Artists"}} {
-					if pillButton(c.Key(item.id), iconNote, T(item.label), a.pal.card2, a.pal.text).Clicked() {
-						a.open(route{page: pageBrowse, id: item.id})
+func (a *app) libraryPage() {
+	ui.Dynamic(func() {
+		a.libSig.Get()
+		a.library.homeRev.Get()
+		a.library.mineRev.Get()
+		a.scrollPage(func() {
+			a.heading(T("Library"), a.name())
+			if a.library.id == local.ID {
+				ui.Row().Style(sty.Gap(12)).Children(func() {
+					for _, item := range []struct{ id, label string }{{"songs", "Songs"}, {"albums", "Albums"}, {"artists", "Artists"}} {
+						pillButton(iconNote, T(item.label), a.pal.card2, a.pal.text).OnClick(func() {
+							a.open(route{page: pageBrowse, id: item.id})
+						})
 					}
-				}
-			})
-			if pillButton(c, iconPlus, T("Add a Music Folder"), a.pal.accent, a.pal.onAccent).Margin(16, 0).Clicked() {
-				a.addMusicFolder()
+				})
+				pillButton(iconPlus, T("Add a Music Folder"), a.pal.accent, a.pal.onAccent).Style(sty.Margin(16, 0)).OnClick(func() {
+					a.addMusicFolder()
+				})
 			}
-		}
-		if a.can("liked") {
-			a.navItem(c, iconHeart, T("Liked Songs"), route{page: pageLiked})
-		}
-		if a.can("savedAlbums") {
-			a.navItem(c, iconAlbum, T("Saved Albums"), route{page: pageSavedAlbums})
-		}
-		lists := append(append([]music.Playlist(nil), a.mine...), a.saved...)
-		if len(lists) > 0 {
-			a.section(c, T("Playlists"))
-			ui.Grid(c).Columns(a.columns(c, 168)).Gap(20).Children(func() {
-				for i := range lists {
-					a.playlistCard(c.Key(lists[i].ID), &lists[i])
-				}
-			})
-		}
+			if a.can("liked") {
+				a.navItem(iconHeart, T("Liked Songs"), route{page: pageLiked})
+			}
+			if a.can("savedAlbums") {
+				a.navItem(iconAlbum, T("Saved Albums"), route{page: pageSavedAlbums})
+			}
+			lists := append(append([]music.Playlist(nil), a.mine...), a.saved...)
+			if len(lists) > 0 {
+				a.section(T("Playlists"))
+				ui.Box().Style(sty.Columns(sty.Repeat(a.columns(168), sty.Fr(1))), sty.Gap(20)).Children(func() {
+					for i := range lists {
+						a.playlistCard(&lists[i])
+					}
+				})
+			}
+		})
 	})
 }
 
-func (a *app) embeddedSettingsPage(c *ui.Context) {
-	theme := *c.Theme()
-	a.pal = paletteFor(&theme)
-	useAccent(&theme, a.pal)
-	c.SetTheme(&theme)
-	query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
-	a.scrollPage(c, func() {
-		a.heading(c, T("Settings"), "MYTide")
-		a.settingsSearch(c, a.pal)
-		found := false
-		for _, section := range a.settingsSections(c, a.pal) {
-			if query == "" || a.settingsFinds(section, query) {
-				found = true
-				a.settingsGroup(c, a.pal, section, section.title, query)
+func (a *app) embeddedSettingsPage() {
+	a.scrollPage(func() {
+		a.heading(T("Settings"), "MYTide")
+		a.settingsSearch(a.pal)
+		ui.Dynamic(func() {
+			a.settingsRev.Get()
+			a.externalRev.Get()
+			a.updaterRev.Get()
+			a.libsRev.Get()
+			a.cacheUsed.Get()
+			query := strings.ToLower(strings.TrimSpace(a.settingsQuery.Get()))
+			found := false
+			for _, section := range a.settingsSections(a.pal) {
+				if query == "" || a.settingsFinds(section, query) {
+					found = true
+					a.settingsGroup(a.pal, section, section.title, query)
+				}
 			}
-		}
-		if !found {
-			a.empty(c, T("No settings found"))
-		}
+			if !found {
+				a.empty(T("No settings found"))
+			}
+		})
 	})
 }

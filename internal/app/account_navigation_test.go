@@ -18,12 +18,12 @@ func TestAccountNavigation(t *testing.T) {
 			if state == "signed-in" || state == "collapsed" {
 				a.account = &music.Account{ID: "1", Name: "Listener"}
 			}
-			a.navCollapsed = state == "collapsed"
+			a.navCollapsed.Set(state == "collapsed")
 			if state == "loading" {
 				a.library = newLibrary(fake(a))
 				a.libs = []*library{a.library}
 			}
-			tt := ui.NewTester(a.view, 1000, 700)
+			tt := ui.NewTester(a.view, float32(1000), float32(700))
 			settled(tt)
 			for _, name := range []string{T("Plugins"), T("Settings")} {
 				if tt.HasText(name) {
@@ -34,13 +34,13 @@ func TestAccountNavigation(t *testing.T) {
 				t.Fatal(err)
 			}
 			settled(tt)
-			if !a.manageMenuOpen {
+			if !a.manageMenuOpen.Get() {
 				t.Fatal("menu did not open")
 			}
 			if err := tt.Click(T("Plugins")); err != nil {
 				t.Fatal(err)
 			}
-			if a.route.page != pagePlugins || a.manageMenuOpen {
+			if a.route.Get().page != pagePlugins || a.manageMenuOpen.Get() {
 				t.Fatal("plugins route did not close menu")
 			}
 			settled(tt)
@@ -49,7 +49,7 @@ func TestAccountNavigation(t *testing.T) {
 			if err := tt.Click(T("Settings")); err != nil {
 				t.Fatal(err)
 			}
-			if a.route.page != pageSettings || a.manageMenuOpen {
+			if a.route.Get().page != pageSettings || a.manageMenuOpen.Get() {
 				t.Fatal("settings route did not close menu")
 			}
 			settled(tt)
@@ -59,7 +59,7 @@ func TestAccountNavigation(t *testing.T) {
 			if err := tt.Click(T("Cloud Sync")); err != nil {
 				t.Fatal(err)
 			}
-			if a.route.page != pageCloudSync || a.manageMenuOpen {
+			if a.route.Get().page != pageCloudSync || a.manageMenuOpen.Get() {
 				t.Fatal("cloud sync did not open its independent page")
 			}
 		})
@@ -70,13 +70,13 @@ func TestAccountNavigation(t *testing.T) {
 func TestAccountNavigationEscape(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "Listener"}
-	tt := ui.NewTester(a.view, 1000, 700)
+	tt := ui.NewTester(a.view, float32(1000), float32(700))
 	settled(tt)
 	tt.Click(T("App Menu"))
 	settled(tt)
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.manageMenuOpen || a.account == nil || a.route.page != pageHome {
+	if a.manageMenuOpen.Get() || a.account == nil || a.route.Get().page != pageHome {
 		t.Fatal("Escape changed account or page")
 	}
 }
@@ -88,7 +88,7 @@ func TestAccountNavigationFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.account = &music.Account{ID: "1", Name: "weq56"}
-		tt := ui.NewTester(a.view, 1000, 700)
+		tt := ui.NewTester(a.view, float32(1000), float32(700))
 		tt.SetDark(dark)
 		settled(tt)
 		name := "light"

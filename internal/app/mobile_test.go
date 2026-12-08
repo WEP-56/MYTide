@@ -3,6 +3,7 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
@@ -18,46 +19,46 @@ func TestMobileNavigationAndGestures(t *testing.T) {
 	a.pl.SetLyrics([]lyrics.Line{{Text: "A quiet tide", At: 0}, {Text: "Carries us home", At: 10 * time.Second}})
 	tt := ui.NewTester(a.view, 393, 800)
 	mobileSettled(tt)
-	tt.FingerDown(300, 350)
+	tt.FingerDown(ui.Point{X: 300, Y: 350})
 	tt.Advance(16 * time.Millisecond)
-	tt.FingerMove(160, 350)
+	tt.FingerMove(ui.Point{X: 160, Y: 350})
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	tt.FingerUp(140, 350)
+	tt.FingerUp(ui.Point{X: 140, Y: 350})
 	mobileSettled(tt)
-	if a.npPane != paneStage {
-		t.Fatalf("horizontal swipe did not switch mode: %d", a.npPane)
+	if a.npPane.Get() != paneStage {
+		t.Fatalf("horizontal swipe did not switch mode: %d", a.npPane.Get())
 	}
 
-	tt.FingerDown(100, 350)
+	tt.FingerDown(ui.Point{X: 100, Y: 350})
 	tt.Advance(16 * time.Millisecond)
-	tt.FingerMove(220, 350)
+	tt.FingerMove(ui.Point{X: 220, Y: 350})
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	tt.FingerUp(300, 350)
+	tt.FingerUp(ui.Point{X: 300, Y: 350})
 	mobileSettled(tt)
-	if a.npPane != paneLyrics {
-		t.Fatalf("stage swipe back did not switch: %d", a.npPane)
+	if a.npPane.Get() != paneLyrics {
+		t.Fatalf("stage swipe back did not switch: %d", a.npPane.Get())
 	}
 	a.choosePane(paneStage)
 	a.open(route{page: pageSettings})
 	mobileSettled(tt)
-	if !a.mobilePage {
+	if !a.mobilePage.Get() {
 		t.Fatal("route did not cover listening surface")
 	}
-	a.queueOpen = true
+	a.queueOpen.Set(true)
 	a.mobileBack()
-	if a.queueOpen || !a.mobilePage {
+	if a.queueOpen.Get() || !a.mobilePage.Get() {
 		t.Fatal("back should close queue before page")
 	}
 	a.history = nil
 	a.mobileBack()
 	mobileSettled(tt)
-	if a.mobilePage {
+	if a.mobilePage.Get() {
 		t.Fatal("back should return to listening")
 	}
 	a.mobileSwipe(8, 12)
-	if a.npPane != paneStage {
+	if a.npPane.Get() != paneStage {
 		t.Fatal("short drag changed mode")
 	}
 }
@@ -75,21 +76,21 @@ func TestMobileFrames(t *testing.T) {
 		name string
 		w, h int
 	}{{"phone", 393, 852}, {"small", 320, 640}} {
-		a.mobilePage = false
-		a.npPane = paneLyrics
-		tt := ui.NewTester(a.view, size.w, size.h)
+		a.mobilePage.Set(false)
+		a.npPane.Set(paneLyrics)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		mobileSettled(tt)
 		saveFrame(t, dir, "mobile-"+size.name+".png", tt.Image())
-		a.queueOpen = true
+		a.queueOpen.Set(true)
 		mobileSettled(tt)
 		saveFrame(t, dir, "mobile-"+size.name+"-queue.png", tt.Image())
-		a.queueOpen = false
-		a.mobile.sheetOpen = false
+		a.queueOpen.Set(false)
+		a.mobile.sheetOpen.Set(false)
 		mobileSettled(tt)
-		a.mobileNav = true
+		a.mobileNav.Set(true)
 		mobileSettled(tt)
 		saveFrame(t, dir, "mobile-"+size.name+"-nav.png", tt.Image())
-		a.mobileNav = false
+		a.mobileNav.Set(false)
 		mobileSettled(tt)
 		a.open(route{page: pageSettings})
 		mobileSettled(tt)
@@ -100,7 +101,7 @@ func TestMobileFrames(t *testing.T) {
 		a.open(route{page: pagePlugins})
 		mobileSettled(tt)
 		saveFrame(t, dir, "mobile-"+size.name+"-plugins.png", tt.Image())
-		a.mobilePage = false
+		a.mobilePage.Set(false)
 
 	}
 }
@@ -137,22 +138,22 @@ func TestMobileBackReturnsHomeWithoutWalkingHistory(t *testing.T) {
 				}
 			}
 			mobileSettled(tt)
-			if a.mobilePage || !a.nowPlaying || len(a.history) != 0 || len(a.forward) != 0 {
+			if a.mobilePage.Get() || !a.nowPlaying.Get() || len(a.history) != 0 || len(a.forward) != 0 {
 				t.Fatal("back walked desktop history instead of returning to listening")
 			}
-			if a.npPane != paneStage || a.pl.Current().ID != "1" {
+			if a.npPane.Get() != paneStage || a.pl.Current().ID != "1" {
 				t.Fatal("returning home changed mode or song")
 			}
 			for _, pane := range []int{paneLyrics, paneStage} {
 				a.choosePane(pane)
 				mobileSettled(tt)
-				before := a.route
+				before := a.route.Get()
 				for i := 0; i < 3; i++ {
 					tt.Key(0, ui.KeyEscape)
 					tt.Key(0, ui.KeyBack)
 					mobileSettled(tt)
 				}
-				if a.mobilePage || !a.nowPlaying || a.route != before || a.npPane != pane || a.pl.Current().ID != "1" {
+				if a.mobilePage.Get() || !a.nowPlaying.Get() || a.route.Get() != before || a.npPane.Get() != pane || a.pl.Current().ID != "1" {
 					t.Fatal("back on home changed the listening surface")
 				}
 			}
@@ -169,7 +170,10 @@ func TestMobileHomeSearchAndMini(t *testing.T) {
 	a.pl.Cue([]music.Track{tr})
 	a.pl.SetOrigin("A playlist, not a plugin")
 	a.library = addFake(a, newFakeSource("other"))
-	a.route.src = a.library.id
+	a.libSig.Set(a.library)
+	r := a.route.Peek()
+	r.src = a.library.id
+	a.route.Set(r)
 	tt := ui.NewTester(a.view, 320, 640)
 	mobileSettled(tt)
 	if _, ok := tt.Find(Tf("From “%s”", "fake")); !ok {
@@ -182,8 +186,8 @@ func TestMobileHomeSearchAndMini(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if !a.mobilePage || a.route.page != pageSearch || a.route.src != "other" {
-		t.Fatalf("search shortcut did not open current source: %+v", a.route)
+	if !a.mobilePage.Get() || a.route.Get().page != pageSearch || a.route.Get().src != "other" {
+		t.Fatalf("search shortcut did not open current source: %+v", a.route.Get())
 	}
 	button, ok := tt.Find(T("Play/Pause"))
 	if !ok || button.W != 44 || button.H != 44 {
@@ -193,7 +197,7 @@ func TestMobileHomeSearchAndMini(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if a.mobilePage || a.pl.Current().ID != tr.ID {
+	if a.mobilePage.Get() || a.pl.Current().ID != tr.ID {
 		t.Fatal("mini did not return to the same song")
 	}
 	a.choosePane(paneStage)
@@ -209,7 +213,7 @@ func TestMobileDrawerStaysOnPlugin(t *testing.T) {
 	plugin := fake(a)
 	plugin.info.Navigation = []music.NavItem{{Builtin: "liked", Title: "Plugin favorites"}}
 	plugin.caps["liked"] = true
-	a.mobileNav = true
+	a.mobileNav.Set(true)
 	tt := ui.NewTester(a.view, 393, 800)
 	mobileSettled(tt)
 	if _, ok := tt.Find(T("Local music")); ok {
@@ -219,8 +223,8 @@ func TestMobileDrawerStaysOnPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if a.route.src != plugin.info.ID || a.library.id != plugin.info.ID || a.route.page != pageLiked {
-		t.Fatalf("plugin navigation changed source or page: %+v", a.route)
+	if a.route.Get().src != plugin.info.ID || a.library.id != plugin.info.ID || a.route.Get().page != pageLiked {
+		t.Fatalf("plugin navigation changed source or page: %+v", a.route.Get())
 	}
 }
 
@@ -228,14 +232,14 @@ func TestMobileDrawerStaysOnPlugin(t *testing.T) {
 // targeted by each dialog. No real account or external sign-in is involved.
 func TestMobileAccountActions(t *testing.T) {
 	a := newTestApp()
-	a.mobileNav = true
+	a.mobileNav.Set(true)
 	tt := ui.NewTester(a.view, 320, 640)
 	mobileSettled(tt)
 	if err := tt.Click(Tf("Sign in to %s", a.name())); err != nil {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if !a.signIn.open || a.signIn.lib != a.library || a.mobileNav {
+	if !a.signIn.open.Get() || a.signIn.lib != a.library || a.mobileNav.Get() {
 		t.Fatal("drawer sign-in did not target current plugin")
 	}
 	if err := tt.Click(T("Cancel")); err != nil {
@@ -243,33 +247,34 @@ func TestMobileAccountActions(t *testing.T) {
 	}
 	mobileSettled(tt)
 	a.account = &music.Account{ID: "listener", Name: "A long account name that should truncate"}
-	a.mobileNav = true
+	bump(a.library.accountRev)
+	a.mobileNav.Set(true)
 	mobileSettled(tt)
 	if err := tt.Click(T("Sign Out")); err != nil {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if !a.signOutConfirm.open || a.signOutConfirm.lib != a.library || a.account == nil {
+	if !a.signOutConfirm.open.Get() || a.signOutConfirm.lib != a.library || a.account == nil {
 		t.Fatal("logout did not open confirmation for current account")
 	}
 	if err := tt.Click(T("Cancel")); err != nil {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if a.account == nil || a.signOutConfirm.open {
+	if a.account == nil || a.signOutConfirm.open.Get() {
 		t.Fatal("cancelling logout did not preserve account")
 	}
-	a.mobileNav = true
+	a.mobileNav.Set(true)
 	mobileSettled(tt)
 	if err := tt.Click(T("Music Source")); err != nil {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if a.mobile.sheet != "sources" || !a.mobile.sheetOpen {
+	if a.mobile.sheet != "sources" || !a.mobile.sheetOpen.Get() {
 		t.Fatal("source switching is no longer accessible")
 	}
 	a.mobileBack()
-	a.mobileNav = true
+	a.mobileNav.Set(true)
 	mobileSettled(tt)
 	if err := tt.Click(T("App Menu")); err != nil {
 		t.Fatal(err)
@@ -279,7 +284,7 @@ func TestMobileAccountActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if !a.mobilePage || a.route.page != pageSettings || a.mobile.sheetOpen {
+	if !a.mobilePage.Get() || a.route.Get().page != pageSettings || a.mobile.sheetOpen.Get() {
 		t.Fatal("app menu did not open full-screen settings")
 	}
 	a.mobileOpen("manage")
@@ -289,7 +294,7 @@ func TestMobileAccountActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if !a.mobilePage || a.route.page != pageCloudSync || a.mobile.sheetOpen {
+	if !a.mobilePage.Get() || a.route.Get().page != pageCloudSync || a.mobile.sheetOpen.Get() {
 		t.Fatal("cloud sync did not open its independent mobile page")
 	}
 	// Appearance sits in the same drawer and opens its own page, where the
@@ -300,7 +305,7 @@ func TestMobileAccountActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if !a.mobilePage || a.route.page != pageAppearance || a.mobile.sheetOpen {
+	if !a.mobilePage.Get() || a.route.Get().page != pageAppearance || a.mobile.sheetOpen.Get() {
 		t.Fatal("appearance did not open its independent mobile page")
 	}
 	if !tt.HasText(T("Stage")) || !tt.HasText(T("Player Background")) {
@@ -318,13 +323,13 @@ func TestMobileClearSearchReturnsToListening(t *testing.T) {
 	if _, ok := tt.Find("Ctrl K"); ok {
 		t.Fatal("desktop shortcut displayed on phone")
 	}
-	a.query = "lofi"
+	a.query.Set("lofi")
 	mobileSettled(tt)
 	if err := tt.Click(T("Clear Search")); err != nil {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if a.mobilePage || !a.nowPlaying || a.npPane != paneStage || a.query != "" || a.pl.Current().ID != "1" {
+	if a.mobilePage.Get() || !a.nowPlaying.Get() || a.npPane.Get() != paneStage || a.query.Get() != "" || a.pl.Current().ID != "1" {
 		t.Fatal("clear search did not preserve listening mode and track")
 	}
 	a.open(route{page: pageSearch})
@@ -333,11 +338,11 @@ func TestMobileClearSearchReturnsToListening(t *testing.T) {
 		t.Fatal(err)
 	}
 	mobileSettled(tt)
-	if a.mobilePage || len(a.history) != 0 {
+	if a.mobilePage.Get() || len(a.history) != 0 {
 		t.Fatal("back from fresh search did not return to listening")
 	}
 	a.open(route{page: pagePlaylist, src: "removed-plugin", id: "gone"})
-	if a.mobilePage {
+	if a.mobilePage.Get() {
 		t.Fatal("missing plugin fallback opened desktop home")
 	}
 }
@@ -353,7 +358,7 @@ func TestMobileDeletedPlaylistFallback(t *testing.T) {
 		a.open(route{page: pagePlaylist, id: "mine"})
 		a.deleting.id = "mine"
 		a.deleteChosen()
-		if a.mobilePage != fromExplore {
+		if a.mobilePage.Get() != fromExplore {
 			t.Fatalf("playlist removal used wrong fallback, fromExplore=%v", fromExplore)
 		}
 	}
@@ -366,7 +371,7 @@ func TestMobileStatusArea(t *testing.T) {
 	tt.SetInsets(24, 0, 24, 0)
 	tt.SetDark(false)
 	mobileSettled(tt)
-	check := func(want ui.Color) {
+	check := func(want sty.Color) {
 		t.Helper()
 		img := tt.Image()
 		px := img.RGBAAt(img.Bounds().Dx()/2, int(float32(img.Bounds().Dy())/780*12))
@@ -380,14 +385,14 @@ func TestMobileStatusArea(t *testing.T) {
 	check(a.mobileNight(a.pl.Current()))
 	a.open(route{page: pageSearch})
 	mobileSettled(tt)
-	check(a.pal.bg)
+	check(lightPalette.bg)
 	a.mobileHomeReturn()
-	a.mobileNav = true
+	a.mobileNav.Set(true)
 	mobileSettled(tt)
-	check(a.pal.sidebar)
+	check(lightPalette.sidebar)
 	tt.SetDark(true)
 	mobileSettled(tt)
-	check(a.pal.sidebar)
+	check(darkPalette.sidebar)
 }
 
 func TestMobileStageBackgroundPicker(t *testing.T) {
@@ -423,12 +428,12 @@ func TestMobileStageBackgroundPicker(t *testing.T) {
 			t.Fatal("missing backdrop")
 		}
 		if n.Bounds.Y > 700 {
-			tt.Scroll(230, 600, 0, n.Bounds.Y-500)
+			tt.Scroll(ui.Point{X: 230, Y: 600}, 0, n.Bounds.Y-500)
 			mobileSettled(tt)
 		}
 		clickSettingRole(t, tt, ui.RoleRadio, T(name))
 		mobileSettled(tt)
-		if backdropStyles[a.settings.backdropIndex()].label != name || a.settings.StageStyle != "tempera" || !a.mobile.sheetOpen {
+		if backdropStyles[a.settings.backdropIndex()].label != name || a.settings.StageStyle != "tempera" || !a.mobile.sheetOpen.Get() {
 			t.Fatal("backdrop selection changed lyrics or closed picker")
 		}
 	}

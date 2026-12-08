@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
@@ -24,6 +25,7 @@ const desktopLyricsW = 920
 // desktopLyrics is that bar. Its window is hidden until its setting and the
 // lyrics both ask for it, as sync sees on the main thread.
 type desktopLyrics struct {
+	rev       *ui.Signal[int]
 	a         *app
 	win       *mygo.Window // nil in tests, which drive shown themselves
 	shown     bool         // whether the bar shows, as it last asked
@@ -241,6 +243,8 @@ func (d *desktopLyrics) sync() bool {
 		return want
 	}
 	d.shown = want
+	d.init()
+	bump(d.rev)
 	if d.win != nil {
 		if want {
 			d.win.ShowInactive() // without taking the focus
@@ -255,7 +259,7 @@ func (d *desktopLyrics) sync() bool {
 
 // playedColor is what the sung words draw in: the listener's pick, or the
 // theme's accent.
-func (d *desktopLyrics) playedColor() ui.Color {
+func (d *desktopLyrics) playedColor() sty.Color {
 	if v, ok := parseHexColor(d.a.settings.DesktopLyricsPlayed); ok {
 		return v
 	}
@@ -264,7 +268,7 @@ func (d *desktopLyrics) playedColor() ui.Color {
 
 // pendingColor is what the words to come draw in: the listener's pick, or a
 // translucent white.
-func (d *desktopLyrics) pendingColor() ui.Color {
+func (d *desktopLyrics) pendingColor() sty.Color {
 	if v, ok := parseHexColor(d.a.settings.DesktopLyricsPending); ok {
 		return v
 	}
@@ -273,8 +277,8 @@ func (d *desktopLyrics) pendingColor() ui.Color {
 
 // bgColor is what shows behind the words when asked: the listener's pick
 // with its opacity, or a translucent black.
-func (d *desktopLyrics) bgColor() ui.Color {
-	v := ui.RGB(0, 0, 0)
+func (d *desktopLyrics) bgColor() sty.Color {
+	v := sty.RGB(0, 0, 0)
 	if got, ok := parseHexColor(d.a.settings.DesktopLyricsBgColor); ok {
 		got.A = 255 // the opacity says how much shows through, not the pick
 		v = got
@@ -289,28 +293,28 @@ func (d *desktopLyrics) bgColor() ui.Color {
 // parseHexColor reads a color written "#rgb", "#rgba", "#rrggbb" or
 // "#rrggbbaa", saying whether it is one. Settings keep their colors as such
 // strings, which the listener may edit by hand.
-func parseHexColor(s string) (ui.Color, bool) {
+func parseHexColor(s string) (sty.Color, bool) {
 	h := strings.TrimPrefix(strings.TrimSpace(s), "#")
 	if len(h) != 3 && len(h) != 4 && len(h) != 6 && len(h) != 8 {
-		return ui.Color{}, false
+		return sty.Color{}, false
 	}
 	for i := 0; i < len(h); i++ {
 		c := h[i]
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
-			return ui.Color{}, false
+			return sty.Color{}, false
 		}
 	}
-	return ui.Hex("#" + h), true
+	return sty.Hex("#" + h), true
 }
 
 // colorHex writes a color for the settings to keep.
-func colorHex(v ui.Color) string {
+func colorHex(v sty.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x%02x", v.R, v.G, v.B, v.A)
 }
 
 // wordColor is a word's color at pos: played once sung, pending before, and
 // the mix across it as it sings.
-func wordColor(played, pending ui.Color, pos, start, end time.Duration) ui.Color {
+func wordColor(played, pending sty.Color, pos, start, end time.Duration) sty.Color {
 	switch {
 	case pos >= end:
 		return played
@@ -341,104 +345,101 @@ func lyricRows(lines []lyrics.Line, cur int) (main, sub string, translated bool)
 // view draws the bar: the line being sung word by word from the color to
 // come to the color sung, its translation or the next line under it, both
 // shadowed to read over anything. A new line floats in.
-func (d *desktopLyrics) view(c *ui.Context) {
-	d.a.lowOverheadFrame(c)
-	s := &d.a.settings
-	free := s.DesktopLyricsUnlocked
-	bg := ui.Transparent
-	if s.DesktopLyricsBg && !d.a.lowOverhead() {
-		bg = d.bgColor()
-	}
-	c.Root().Background(bg)
-	if !d.shown {
-		return
-	}
-	pl := d.a.pl
-	lines, _ := pl.Lyrics()
-	pos := pl.Position()
-	cur := lyrics.Index(lines, pos)
-	if pl.Playing() && len(lines) > 0 {
-		// The words light and the lines turn over as the song plays.
-		if d.a.lowOverhead() || c.Preferences().ReduceMotion {
-			if cur+1 < len(lines) {
-				c.After(max(20*time.Millisecond, lines[cur+1].At-pos))
+func (d *desktopLyrics) view() {
+	c := ui.Current()
+	a := d.a
+	d.init()
+	c.Root().Style(sty.Background(func() sty.Color {
+		a.settingsRev.Get()
+		if a.settings.DesktopLyricsBg && !a.lowOverhead() {
+			return d.bgColor()
+		}
+		return sty.Transparent
+	}))
+	ui.Show(func() bool { d.rev.Get(); return d.shown }, func() {
+		ui.Dynamic(func() {
+			a.settingsRev.Get()
+			a.ps.lyricsRev.Get()
+			a.ps.track.Get()
+			d.rev.Get()
+			s := a.settings
+			lines, _ := a.pl.Lyrics()
+			if len(lines) == 0 {
+				return
 			}
-		} else {
-			c.After(40 * time.Millisecond)
-		}
-	}
-	if cur < 0 {
-		return // nothing sung yet
-	}
-	main, sub, translated := lyricRows(lines, cur)
-	if s.DesktopLyricsSingle || s.DesktopLyricsTaskbar {
-		sub = "" // the bar on the taskbar has no room for two lines
-	}
-	lang := lyrics.Lang(lines)
-	subLang := c.Locale() // a translation is in the listener's language
-	if !translated {
-		subLang = lang
-	}
-	size := float32(s.DesktopLyricsSize)
-	if size == 0 {
-		size = 22
-	}
-	size = min(48, max(size, 12))
-	if s.DesktopLyricsTaskbar && d.h > 0 {
-		size = max(12, min(size, float32(d.h)-14)) // fit the taskbar's strip
-	}
-	weight := s.DesktopLyricsWeight
-	if weight == 0 {
-		weight = 700
-	}
-	align, items := ui.Center, ui.Center
-	if s.DesktopLyricsAlign == "left" {
-		align, items = ui.Start, ui.Start
-	}
-	played, pending := d.playedColor(), d.pendingColor()
-	// The roll springs from the line before to this one: as it settles, in
-	// goes 1 (just changed) to 0 (in place).
-	roll := ui.Box(c.Key("roll")).Fill().AnimateTo("at", float32(cur),
-		ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond}})
-	in := clamp01(float32(cur) - roll)
-	col := ui.Column(c.Key("col")).Absolute().Left(0).Right(0).Top(0).Bottom(0).Center().
-		AlignItems(items).Gap(6)
-	if free {
-		col.DragWindow() // the unlocked bar moves by its face
-	} else {
-		col.PassThrough()
-	}
-	col.Children(func() {
-		font, subSize := s.DesktopLyricsFont, max(float32(10), size*6/10)
-		line := ui.RichText(c.Key("line")).Lang(lang).
-			FontSize(size).FontWeight(weight).
-			TextColor(pending).
-			TextShadow(0, 1, 6, ui.RGBA(0, 0, 0, 0.45)).
-			TextAlign(align).SingleLine().Shrink(1).MinWidth(0).
-			Translate(0, in*26)
-		if font != "" {
-			line.Font(font)
-		}
-		line.Children(func() {
-			if words := lines[cur].Words; len(words) > 0 && !d.a.lowOverhead() && !c.Preferences().ReduceMotion {
-				for wi, wd := range words {
-					ui.Text(c.Key(wi), wd.Text).
-						TextColor(wordColor(played, pending, pos, wd.Start, wd.End))
+			cur := a.watchTimedIndex(func() []lyrics.Line { return lines }, nil)
+			size := float32(s.DesktopLyricsSize)
+			if size == 0 {
+				size = 22
+			}
+			size = min(48, max(size, 12))
+			if s.DesktopLyricsTaskbar && d.h > 0 {
+				size = max(12, min(size, float32(d.h)-14))
+			}
+			weight := s.DesktopLyricsWeight
+			if weight == 0 {
+				weight = 700
+			}
+			align := sty.Center
+			if s.DesktopLyricsAlign == "left" {
+				align = sty.Start
+			}
+			played, pending := d.playedColor(), d.pendingColor()
+			rich := !a.lowOverhead() && !c.Preferences().ReduceMotion
+			pos := a.positionClock(40*time.Millisecond, func() bool { d.rev.Get(); return d.shown && rich })
+			roll := ui.AnimateTo(func() float32 { return float32(cur.Get()) }, ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond}})
+			offset := func() float32 {
+				if !rich {
+					return 0
 				}
+				return clamp01(float32(cur.Get()) - roll.Get())
+			}
+			col := ui.Column().Key("col").Style(sty.Position(sty.Absolute), sty.Left(0), sty.Right(0), sty.Top(0), sty.Bottom(0), sty.Align(align), sty.Justify(sty.Center), sty.Gap(6))
+			if s.DesktopLyricsUnlocked {
+				col.DragWindow()
 			} else {
-				ui.Text(c.Key("plain"), main).TextColor(pending)
+				col.PassThrough(true)
 			}
+			col.Children(func() {
+				ui.DynamicOn(cur.Get, func(i int) {
+					if i < 0 {
+						return
+					}
+					main, sub, translated := lyricRows(lines, i)
+					if s.DesktopLyricsSingle || s.DesktopLyricsTaskbar {
+						sub = ""
+					}
+					lang := lyrics.Lang(lines)
+					subLang := lang
+					if translated {
+						subLang = c.Locale()
+					}
+					line := ui.RichText(func() {
+						if rich && len(lines[i].Words) > 0 {
+							for wi, wd := range lines[i].Words {
+								ui.Text(wd.Text).Key(wi).Style(sty.TextColor(func() sty.Color { return wordColor(played, pending, pos.Get(), wd.Start, wd.End) }))
+							}
+						} else {
+							ui.Text(main).Key("plain").Style(sty.TextColor(pending))
+						}
+					}).Key("line").Lang(lang).Style(sty.FontSize(size), sty.FontWeight(sty.Weight(weight)), sty.TextColor(pending), ui.TextShadow(0, 1, 6, sty.RGBA(0, 0, 0, .45)), sty.TextAlign(align), sty.SingleLine(true), sty.Shrink(1), sty.MinWidth(0), sty.Y(func() float32 { return offset() * 26 }))
+					if s.DesktopLyricsFont != "" {
+						line.Style(sty.Font(s.DesktopLyricsFont))
+					}
+					if sub != "" {
+						text := ui.Text(sub).Key("sub").Lang(subLang).Style(sty.FontSize(max(float32(10), size*.6)), sty.TextColor(func() sty.Color { return pending.Alpha(.7 * (1 - .45*offset())) }), ui.TextShadow(0, 1, 4, sty.RGBA(0, 0, 0, .4)), sty.TextAlign(align), sty.SingleLine(true), sty.Shrink(1), sty.MinWidth(0), sty.Y(func() float32 { return offset() * 26 }))
+						if s.DesktopLyricsFont != "" {
+							text.Style(sty.Font(s.DesktopLyricsFont))
+						}
+					}
+				})
+			})
 		})
-		if sub != "" {
-			subText := ui.Text(c.Key("sub"), sub).Lang(subLang).
-				FontSize(subSize).
-				TextColor(pending.Alpha(0.7*(1-0.45*in))).
-				TextShadow(0, 1, 4, ui.RGBA(0, 0, 0, 0.4)).
-				TextAlign(align).SingleLine().Shrink(1).MinWidth(0).
-				Translate(0, in*26)
-			if font != "" {
-				subText.Font(font)
-			}
-		}
 	})
+}
+
+func (d *desktopLyrics) init() {
+	if d.rev == nil {
+		d.rev = ui.NewSignal(0)
+	}
 }

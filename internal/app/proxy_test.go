@@ -96,10 +96,11 @@ func TestSaveProxyValidatesAndPersists(t *testing.T) {
 		t.Fatal("invalid draft overwrote active settings")
 	}
 	a.proxyEdit.address = "127.0.0.1:7890"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.settingsGroup(c, a.pal, settingsSection{id: "network", build: func(row settingsRow, _ settingsBlock) { a.proxySettings(c, row) }}, T("Network"), "")
-	}, 720, 600)
+		a.settingsGroup(a.pal, settingsSection{id: "network", build: func(row settingsRow, _ settingsBlock) { a.proxySettings(row) }}, T("Network"), "")
+	}, float32(720), float32(600))
 	tt.Frame()
 	if err := tt.Click(T("Save")); err != nil {
 		t.Fatal(err)

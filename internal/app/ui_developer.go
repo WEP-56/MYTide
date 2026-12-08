@@ -1,10 +1,10 @@
 package app
 
 import (
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"log"
-
-	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/diagnostics"
 )
 
@@ -32,46 +32,54 @@ func (a *app) installDeveloperLog() func() {
 	}
 }
 
-func (a *app) developerSettings(c *ui.Context, row settingsRow, block settingsBlock) {
+func (a *app) developerSettings(row settingsRow, block settingsBlock) {
 	row(T("Enable diagnostic logs"), T("Off by default. Keep recent app and plugin logs in memory; turning this off clears them."), func() {
-		if ui.Switch(c.Key("developer-logging"), &a.settings.DeveloperLogging).Label(T("Enable diagnostic logs")).Changed() {
+		boundSwitch(&a.settings.DeveloperLogging).Key("developer-logging").Label(T("Enable diagnostic logs")).OnChange(func() {
 			a.developerLogs().SetEnabled(a.settings.DeveloperLogging)
 			a.developer.text = ""
 			a.developer.viewing = false
 			a.changed()
-		}
+		})
 	})
 	row(T("Recent logs"), T("Logs are not saved to disk. Review before sharing: plugin output may contain personal data."), func() {
-		if ui.Button(c.Key("view-logs"), T("View logs")).Disabled(!a.settings.DeveloperLogging).Clicked() {
+		ui.Button(T("View logs")).Key("view-logs").Disabled(func() bool { a.settingsRev.Get(); return !a.settings.DeveloperLogging }).OnClick(func() {
 			a.developer.viewing = true
+			defer bump(a.externalRev)
 			a.developer.text = a.developerLogs().Snapshot()
-		}
+			bump(a.externalRev)
+		})
 	})
 	block(T("Recent logs"), func() {
-		if !a.settings.DeveloperLogging || !a.developer.viewing {
-			return
-		}
-		ui.Column(c.Key("log-viewer")).Padding(16).Gap(10).Children(func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				if ui.Button(c.Key("refresh-logs"), T("Refresh logs")).Clicked() {
-					a.developer.text = a.developerLogs().Snapshot()
-				}
-				if ui.Button(c.Key("copy-logs"), T("Copy logs")).Disabled(a.developer.text == "").Clicked() {
-					if err := copyText(a.developer.text); err != nil {
-						a.toast = T("Couldn't copy logs")
-					} else {
-						a.toast = T("Logs copied")
-					}
-				}
-				if ui.Button(c.Key("clear-logs"), T("Clear logs")).Clicked() {
-					a.developerLogs().Clear()
-					a.developer.text = ""
-				}
-			})
-			if a.developer.text == "" {
-				ui.Text(c, T("No logs yet. Reproduce the problem, then refresh.")).FontSize(12).TextColor(a.pal.muted)
+		ui.Dynamic(func() {
+			a.settingsRev.Get()
+			a.externalRev.Get()
+			if !a.settings.DeveloperLogging || !a.developer.viewing {
+				return
 			}
-			ui.TextArea(c.Key("log-text"), &a.developer.text).ReadOnly(true).Label(T("Log contents")).Height(280).WidthPercent(100).FontSize(12)
+			ui.Column().Key("log-viewer").Style(sty.Padding(16), sty.Gap(10)).Children(func() {
+				ui.Row().Style(sty.Wrap(true), sty.Gap(8)).Children(func() {
+					ui.Button(T("Refresh logs")).Key("refresh-logs").OnClick(func() {
+						a.developer.text = a.developerLogs().Snapshot()
+						bump(a.externalRev)
+					})
+					ui.Button(T("Copy logs")).Key("copy-logs").Disabled(a.developer.text == "").OnClick(func() {
+						if err := copyText(a.developer.text); err != nil {
+							a.toast.Set(T("Couldn't copy logs"))
+						} else {
+							a.toast.Set(T("Logs copied"))
+						}
+					})
+					ui.Button(T("Clear logs")).Key("clear-logs").OnClick(func() {
+						a.developerLogs().Clear()
+						defer bump(a.externalRev)
+						a.developer.text = ""
+					})
+				})
+				if a.developer.text == "" {
+					ui.Text(T("No logs yet. Reproduce the problem, then refresh.")).Style(sty.FontSize(12), sty.TextColor(a.pal.muted))
+				}
+				boundTextArea(&a.developer.text).ReadOnly(true).Key("log-text").Label(T("Log contents")).Style(sty.Height(280), sty.Width(sty.Percent(100)), sty.FontSize(12))
+			})
 		})
 	})
 }

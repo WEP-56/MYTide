@@ -33,8 +33,8 @@ func init() {
 			time.Sleep(3 * time.Second)
 			shot("1-home", a.win)
 			step(0, func() {
-				a.volume = 0.15
-				a.pl.SetVolume(a.volume)
+				a.volume.Set(0.15)
+				a.pl.SetVolume(a.volume.Get())
 				if tracks := a.library.recent; len(tracks) > 0 {
 					a.pl.PlayQueue(tracks, 0)
 				}
@@ -42,12 +42,27 @@ func init() {
 			time.Sleep(3 * time.Second)
 			shot("2-playing", a.win)
 			if a.pl.Current() != nil {
-				step(0, func() { a.nowPlaying = true })
+				step(0, func() { a.nowPlaying.Set(true) })
 				time.Sleep(3 * time.Second)
 				shot("3-now-playing", a.win)
-				step(0, func() { a.queueOpen = true })
+				step(0, func() { a.queueOpen.Set(true) })
 				time.Sleep(2 * time.Second)
 				shot("4-queue", a.win)
+			}
+			if a.island != nil && a.settings.Island.Enabled {
+				shot("5-music-island", a.island.win)
+				step(0, func() {
+					a.settings.Island.ClickToExpand = true
+					a.island.open = true
+					// Keep this snapshot open while the real pointer is elsewhere.
+					a.island.left = time.Now().Add(5 * time.Second)
+					a.island.bump()
+				})
+				time.Sleep(time.Second)
+				shot("6-music-island-expanded", a.island.win)
+			}
+			if a.dlyr != nil && a.settings.DesktopLyrics {
+				shot("7-desktop-lyrics", a.dlyr.win)
 			}
 			mygo.RunOnMain(mygo.App.Quit)
 		}()

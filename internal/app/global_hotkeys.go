@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/egoist/mygo"
+	sty "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"maps"
 	"runtime"
@@ -177,7 +178,15 @@ func (a *app) runHotkey(action string) {
 	}
 	a.redraw()
 }
-func (a *app) hotkeySettingsView(c *ui.Context, row settingsRow, block settingsBlock) {
+func (a *app) hotkeySettingsView(row settingsRow, block settingsBlock) {
+	rev := ui.NewSignal(0)
+	ui.Dynamic(func() {
+		rev.Get()
+		a.hotkeySettingsBody(row, block, rev)
+	})
+}
+
+func (a *app) hotkeySettingsBody(row settingsRow, block settingsBlock, rev *ui.Signal[int]) {
 	if a.hotkeys.draft == nil {
 		s := a.settings.Hotkeys
 		s.Bindings = maps.Clone(s.Bindings)
@@ -187,20 +196,23 @@ func (a *app) hotkeySettingsView(c *ui.Context, row settingsRow, block settingsB
 		a.hotkeys.draft = &s
 	}
 	d := a.hotkeys.draft
-	row(T("Enable global shortcuts"), T("Works while MYTide runs in the background. Changes apply after saving."), func() { ui.Switch(c.Key("hotkeys-on"), &d.Enabled).Label(T("Enable global shortcuts")) })
+	row(T("Enable global shortcuts"), T("Works while MYTide runs in the background. Changes apply after saving."), func() {
+		boundSwitch(&d.Enabled).Key("hotkeys-on").Label(T("Enable global shortcuts")).OnChange(func() { bump(rev) })
+	})
 	for _, action := range hotkeyActions {
 		row(T(action.label), T("Leave blank to disable this action"), func() {
 			value := d.Bindings[action.id]
-			field := ui.TextInput(c.Key(action.id), &value).Width(220).MaxWidthPercent(100).Label(T(action.label) + " · " + T("Shortcut")).Disabled(!d.Enabled)
-			if field.Changed() {
+			field := boundText(&value).Key(action.id).Style(sty.Width(220), sty.MaxWidth(sty.Percent(100))).Label(T(action.label) + " · " + T("Shortcut")).Disabled(!d.Enabled)
+			field.OnChange(func() {
 				d.Bindings[action.id] = value
-			}
+			})
 		})
 	}
 	block(T("Save shortcuts"), func() {
-		ui.Column(c).Padding(16).Gap(8).Children(func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				if ui.Button(c.Key("save-hotkeys"), T("Save shortcuts")).Clicked() {
+		ui.Column().Style(sty.Padding(16), sty.Gap(8)).Children(func() {
+			ui.Row().Style(sty.Wrap(true), sty.Gap(8)).Children(func() {
+				ui.Button(T("Save shortcuts")).Key("save-hotkeys").OnClick(func() {
+					defer bump(rev)
 					if err := a.applyHotkeys(*d, true); err != nil {
 						a.hotkeys.status = err.Error()
 					} else {
@@ -208,14 +220,15 @@ func (a *app) hotkeySettingsView(c *ui.Context, row settingsRow, block settingsB
 						*d = normalized
 						a.hotkeys.status = T("Keyboard shortcuts saved")
 					}
-				}
-				if ui.Button(c.Key("reset-hotkeys"), T("Use suggested keys")).Clicked() {
+				})
+				ui.Button(T("Use suggested keys")).Key("reset-hotkeys").OnClick(func() {
 					d.Bindings = defaultHotkeyBindings()
 					a.hotkeys.status = T("Suggested keys loaded. Save to apply.")
-				}
+					bump(rev)
+				})
 			})
 			if a.hotkeys.status != "" {
-				ui.Text(c, a.hotkeys.status).FontSize(12).TextColor(a.pal.muted)
+				ui.Text(a.hotkeys.status).Style(sty.FontSize(12), sty.TextColor(a.pal.muted))
 			}
 		})
 	})

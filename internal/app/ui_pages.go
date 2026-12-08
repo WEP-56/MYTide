@@ -581,7 +581,7 @@ func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer
 		case 2:
 			footer[it.idx]()
 		}
-	}).Style(
+	}).RowStyle(sty.Width(sty.Fill)).Style(
 		sty.Grow(1),
 		sty.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12),
 	)

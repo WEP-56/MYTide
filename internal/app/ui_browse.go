@@ -239,7 +239,11 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 		default:
 			a.cardRow(sec, r, it.cols)
 		}
-	}).Style(
+	})
+	// Virtual rows are arranged at the list's full width. Measure at that
+	// width too: a content-sized row makes square covers taller on arrange,
+	// overlapping later rows, especially when the last grid row is not full.
+	l.RowStyle(sty.Width(sty.Fill)).Style(
 		sty.Grow(1),
 		sty.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12),
 	)

@@ -67,7 +67,7 @@ func (a *app) searchField() {
 	focused := ui.NewSignal(false)
 
 	field := ui.Row().Style(
-		sty.Height(32), sty.Radius(9), sty.Align(sty.Stretch), sty.Margin(0, 0, 14, 0),
+		sty.Height(32), sty.Radius(9), sty.Align(sty.Stretch),
 		sty.Dynamic(func() sty.Attr {
 			if focused.Get() {
 				return sty.Of(
@@ -82,6 +82,9 @@ func (a *app) searchField() {
 			)
 		}),
 	)
+	if mobileShell {
+		field.Style(sty.MarginBottom(14))
+	}
 	field.Children(func() {
 		clearable := ui.NewMemo(func() bool {
 			lib := a.libSig.Get()

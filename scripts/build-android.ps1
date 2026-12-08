@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 $previousFlags = $env:GOFLAGS
 try {
-    # Android and desktop now use the same published MyGo 1.0 prerelease.
+    # Android and desktop use the same pinned MyGo 1.0 prerelease commit.
     # android.mod additionally enables the local Android native helper module.
     $env:GOFLAGS = '-modfile=' + (Join-Path $PWD 'android.mod')
     $config = Get-Content -Raw -LiteralPath 'mygo.json' | ConvertFrom-Json

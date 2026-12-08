@@ -51,7 +51,9 @@ These adapted sources remain under GNU AGPL version 3.
 
 ## MyGo
 
-[MyGo](https://github.com/egoist/mygo) is used at v1.0.0-beta.6 under the MIT license:
+[MyGo](https://github.com/egoist/mygo) is used at
+`v1.0.0-beta.6.0.20261208024955-df2f2314ea6b` (upstream commit
+`df2f2314ea6b991fc85db6022cad1ecb99b770cb`) under the MIT license:
 
 ```text
 MIT License

@@ -29,6 +29,11 @@ type commentState struct {
 	rev     *ui.Signal[int]
 }
 
+type commentListItem struct {
+	id     string
+	footer bool
+}
+
 func (cs *commentState) init() {
 	if cs.scroll == nil {
 		cs.scroll = ui.NewScrollState()
@@ -177,22 +182,23 @@ func (a *app) commentsPane(tr *music.Track) {
 			})
 		case 3:
 			now := c.Now()
-			ids := ui.NewMemoFunc(func() []string {
+			items := ui.NewMemoFunc(func() []commentListItem {
 				cs.rev.Get()
-				out := make([]string, len(cs.list))
+				out := make([]commentListItem, len(cs.list)+1)
 				for i := range cs.list {
-					out[i] = cs.list[i].ID
+					out[i].id = cs.list[i].ID
 				}
+				out[len(cs.list)].footer = true
 				return out
 			}, slices.Equal)
-			scroll := ui.ScrollView().Key("comments").Style(sty.Grow(1), sty.Padding(4, 8, 48, 0)).TrackScroll(cs.scroll)
-			scroll.Children(func() {
-				ui.Column().Style(sty.Gap(2)).Children(func() {
-					ui.For(ids, func(id string) string { return id }, func(id string) {
-						if cm := cs.find(id); cm != nil {
-							a.commentRow(*cm, now)
-						}
-					})
+			list := ui.List(items, func(it commentListItem) commentListItem { return it }, func(it commentListItem, _ ui.ListRow) {
+				if !it.footer {
+					if cm := cs.find(it.id); cm != nil {
+						a.commentRow(*cm, now)
+					}
+					return
+				}
+				ui.Column().Children(func() {
 					ui.Show(func() bool { cs.rev.Get(); return cs.loading }, func() {
 						commentSkeleton(npShimmer(), 2)
 					})
@@ -236,7 +242,10 @@ func (a *app) commentsPane(tr *music.Track) {
 						}
 					})
 				})
-			})
+			}).EstimatedRowHeight(96).Overscan(4).
+				RowStyle(sty.Of(sty.Width(sty.Fill), sty.Margin(0, 0, 2, 0))).
+				Style(sty.Grow(1), sty.MinHeight(0), sty.Padding(4, 8, 48, 0))
+			list.Key("comments").TrackScroll(cs.scroll)
 		}
 	})
 }

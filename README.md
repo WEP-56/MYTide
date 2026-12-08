@@ -11,7 +11,7 @@ MYTide 是一款基于 [MyGo](https://github.com/egoist/mygo) 与
 [mygo-music](https://github.com/egoist/mygo-music) 构建的开源音乐客户端。
 它保留 mygo-music 的插件生态与播放能力，以新的原生界面呈现音乐、歌词和播放队列。
 
-源码已迁移到 MyGo `v1.0.0-beta.6`；改动、构建方法和平台验收边界见 [1.0 迁移记录](docs/mygo-1.0-migration.md)。
+源码已迁移到 MyGo 1.0 beta，并锁定包含 Windows 滚轮修复的上游提交 `df2f2314`；改动、构建方法和平台验收边界见 [1.0 迁移记录](docs/mygo-1.0-migration.md)。
 
 **当前提供 Windows 与 Android 开发预览版。** 可从 Releases 下载 Windows x64 安装包与 Android ARM64 实机 APK；Android 正在进行真机兼容性打磨。
 

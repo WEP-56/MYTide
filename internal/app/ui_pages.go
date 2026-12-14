@@ -564,6 +564,8 @@ func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer
 		pid = r.id
 	}
 	top, bottom := a.insets()
+	sel := newSongSelection()
+	a.trackSelection(sel, tracks)
 	items := make([]trackListItem, 0, len(tracks)+1+len(footer))
 	items = append(items, trackListItem{kind: 0})
 	for i := range tracks {
@@ -575,9 +577,14 @@ func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer
 	l := ui.List(items, func(it trackListItem) trackListItem { return it }, func(it trackListItem, _ ui.ListRow) {
 		switch it.kind {
 		case 0:
-			ui.Column().Children(header)
+			ui.Column().Children(func() { header(); a.trackActions(sel, tracks) })
 		case 1:
-			a.trackRow(tracks, it.idx, covers, pid)
+			normal := func() { a.trackRow(tracks, it.idx, covers, pid) }
+			if tracks[it.idx].Unavailable {
+				normal()
+			} else {
+				a.selectSong(sel, it.idx, &tracks[it.idx], normal)
+			}
 		case 2:
 			footer[it.idx]()
 		}

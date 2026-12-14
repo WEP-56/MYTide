@@ -517,6 +517,7 @@ func (a *app) queueDrawer() {
 			sty.Enter(sty.X(404), sty.Opacity(0)), sty.Exit(sty.X(404), sty.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Snappy}))
 		shadowFloat(drawer, p)
 		drawer.Children(func() {
+			sel := newSongSelection()
 			ui.Dynamic(func() {
 				a.ps.queueRev.Get()
 				a.ps.playing.Get()
@@ -594,6 +595,7 @@ func (a *app) queueDrawer() {
 							})
 						}
 					})
+					a.queueSelection(sel)
 					// The former cover wall used the entire queue. Retain that data in
 					// Recommended; Pending contains only tracks after the current one.
 					others := make([]int, 0, len(order))
@@ -620,39 +622,41 @@ func (a *app) queueDrawer() {
 							return
 						}
 						tr := &queue[qi]
-						earlier := r < at
-						row := ui.ButtonBase().Key(qi).Style(sty.Height(56), sty.Padding(0, 10, 0, 10), sty.Gap(12), sty.Radius(16), sty.Align(sty.Center)).
-							FocusRing(false).Label(tr.Name).ContextMenu(a.songItems(tr, ""))
-						hovered := ui.NewSignal(false)
-						row.OnHover(hovered.Set).Style(sty.Hover(sty.Background(p.hover)))
-						if tr.Unavailable {
-							row.Style(ui.LiveOpacity(0.45))
-						}
-						removed := false
-						row.Children(func() {
-							a.coverSeeded(tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 96, 42, 11)
-							ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(2)).Children(func() {
-								titleCol := p.text
-								if earlier {
-									titleCol = p.muted
-								}
-								ui.Text(tr.Name).Style(sty.FontSize(13.5), sty.FontWeight(500), sty.TextColor(titleCol), sty.SingleLine(true))
-								ui.Text(tr.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
-							})
-							ui.Show(hovered, func() {
-								rm := iconButton(iconX, 14, p.muted, T("Remove from Queue")).Style(sty.Width(28), sty.Height(28))
-								rm.OnClick(func() {
-									removed = true
-									pl.RemoveOrder(r)
-								})
-							}, func() {
-								ui.Text(clock(tr.Length())).Style(sty.SingleLine(true), sty.NoShrink(true), sty.FontSize(12), sty.FontFeatures("tnum"), sty.TextColor(p.faint))
-							})
-						})
-						row.OnClick(func() {
-							if !removed && !tr.Unavailable {
-								pl.Jump(qi)
+						a.selectSong(sel, r, tr, func() {
+							earlier := r < at
+							row := ui.ButtonBase().Key(qi).Style(sty.Height(56), sty.Padding(0, 10, 0, 10), sty.Gap(12), sty.Radius(16), sty.Align(sty.Center)).
+								FocusRing(false).Label(tr.Name).ContextMenu(a.songItems(tr, ""))
+							hovered := ui.NewSignal(false)
+							row.OnHover(hovered.Set).Style(sty.Hover(sty.Background(p.hover)))
+							if tr.Unavailable {
+								row.Style(ui.LiveOpacity(0.45))
 							}
+							removed := false
+							row.Children(func() {
+								a.coverSeeded(tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 96, 42, 11)
+								ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(2)).Children(func() {
+									titleCol := p.text
+									if earlier {
+										titleCol = p.muted
+									}
+									ui.Text(tr.Name).Style(sty.FontSize(13.5), sty.FontWeight(500), sty.TextColor(titleCol), sty.SingleLine(true))
+									ui.Text(tr.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
+								})
+								ui.Show(hovered, func() {
+									rm := iconButton(iconX, 14, p.muted, T("Remove from Queue")).Style(sty.Width(28), sty.Height(28))
+									rm.OnClick(func() {
+										removed = true
+										pl.RemoveOrder(r)
+									})
+								}, func() {
+									ui.Text(clock(tr.Length())).Style(sty.SingleLine(true), sty.NoShrink(true), sty.FontSize(12), sty.FontFeatures("tnum"), sty.TextColor(p.faint))
+								})
+							})
+							row.OnClick(func() {
+								if !removed && !tr.Unavailable {
+									pl.Jump(qi)
+								}
+							})
 						})
 					}).Key("drawer-list").TrackScroll(a.drawerList).
 						Style(sty.Grow(1), sty.Padding(0, 12, 16, 12), sty.Gap(2))

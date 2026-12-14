@@ -216,26 +216,26 @@ func (p *Player) ended() {
 // PlayQueue replaces the queue with tracks and plays the one at start, or the
 // first after it that can play.
 func (p *Player) PlayQueue(tracks []music.Track, start int) {
-	p.playQueue(tracks, start, forward)
+	p.playQueue(tracks, start, forward, p.shuffle)
 }
 
 // PlayTrack replaces the queue with tracks and plays the one at i, the
 // listener's pick: one that can't play stays, saying why, rather than another
 // playing in its place.
 func (p *Player) PlayTrack(tracks []music.Track, i int) {
-	p.playQueue(tracks, i, stay)
+	p.playQueue(tracks, i, stay, p.shuffle)
 }
 
 // PlayShuffled replaces the queue with tracks in a random order, any of them
 // first, and plays it with shuffle on.
 func (p *Player) PlayShuffled(tracks []music.Track) {
 	p.shuffle = true
-	p.playQueue(tracks, -1, forward)
+	p.playQueue(tracks, -1, forward, p.shuffle)
 }
 
 // playQueue plays tracks from start; a start below 0, when shuffled, lets
 // any track come first.
-func (p *Player) playQueue(tracks []music.Track, start, dir int) {
+func (p *Player) playQueue(tracks []music.Track, start, dir int, shuffle bool) {
 	if len(tracks) == 0 {
 		return
 	}
@@ -247,7 +247,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 	for i := range p.order {
 		p.order[i] = i
 	}
-	if p.shuffle {
+	if shuffle {
 		p.shuffleOrder(start)
 		start = 0
 	}
@@ -282,105 +282,6 @@ func (p *Player) notifyChanged() {
 	if p.Changed != nil {
 		p.Changed()
 	}
-}
-
-// PlayNext places t right after the current track in play order, or starts
-// playing it if nothing is queued. Returns 0 when started on an empty queue,
-// 1 when scheduled next, or 2 if t is already the current track.
-func (p *Player) PlayNext(t music.Track) int {
-	if len(p.order) == 0 || p.at < 0 {
-		p.PlayTrack([]music.Track{t}, 0)
-		return 0
-	}
-	cur := p.queue[p.order[p.at]]
-	if cur.Source == t.Source && cur.ID == t.ID {
-		return 2
-	}
-	qi := -1
-	for i := range p.queue {
-		if p.queue[i].Source == t.Source && p.queue[i].ID == t.ID {
-			qi = i
-			break
-		}
-	}
-	if qi >= 0 {
-		nextOrder := make([]int, 0, len(p.order))
-		newAt := p.at
-		for idx, v := range p.order {
-			if v == qi {
-				if idx < p.at {
-					newAt--
-				}
-				continue
-			}
-			nextOrder = append(nextOrder, v)
-		}
-		p.order = nextOrder
-		p.at = newAt
-	} else {
-		qi = len(p.queue)
-		p.queue = append(p.queue, t)
-	}
-	ins := min(p.at+1, len(p.order))
-	p.order = append(p.order, 0)
-	copy(p.order[ins+1:], p.order[ins:])
-	p.order[ins] = qi
-	p.refreshAhead()
-	p.notifyChanged()
-	return 1
-}
-
-// Enqueue appends t to the end of the play order, or starts playing it if
-// nothing is queued. Returns false if t is already in the queue.
-func (p *Player) Enqueue(t music.Track) bool {
-	if len(p.order) == 0 || p.at < 0 {
-		p.PlayTrack([]music.Track{t}, 0)
-		return true
-	}
-	for i := range p.queue {
-		if p.queue[i].Source == t.Source && p.queue[i].ID == t.ID {
-			return false
-		}
-	}
-	qi := len(p.queue)
-	p.queue = append(p.queue, t)
-	p.order = append(p.order, qi)
-	p.refreshAhead()
-	p.notifyChanged()
-	return true
-}
-
-// RemoveOrder removes the track at play-order index r without stopping what
-// currently plays. Returns false if r is out of range or is the playing track.
-func (p *Player) RemoveOrder(r int) bool {
-	if len(p.order) <= 1 || r < 0 || r >= len(p.order) || r == p.at {
-		return false
-	}
-	qi := p.order[r]
-	nextQueue := make([]music.Track, 0, len(p.queue)-1)
-	for i := range p.queue {
-		if i != qi {
-			nextQueue = append(nextQueue, p.queue[i])
-		}
-	}
-	nextOrder := make([]int, 0, len(p.order)-1)
-	for i, v := range p.order {
-		if i == r {
-			continue
-		}
-		if v > qi {
-			v--
-		}
-		nextOrder = append(nextOrder, v)
-	}
-	if r < p.at {
-		p.at--
-	}
-	p.queue = nextQueue
-	p.order = nextOrder
-	p.refreshAhead()
-	p.notifyChanged()
-	return true
 }
 
 // ClearUpcoming removes all queued tracks except the one currently playing.

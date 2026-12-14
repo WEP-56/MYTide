@@ -1,5 +1,12 @@
 # MYTide changes
 
+## 0.5.1 — Batch queue editing
+
+- Select songs to play next or append in list order, or queue a whole playlist or album.
+- Remove multiple upcoming songs without interrupting playback. Reset the selection when the queue changes.
+- Skip unavailable songs and duplicate additions. Play Next moves existing songs into place.
+- See [release notes](docs/releases/v0.5.1.md).
+
 ## 0.5.0 — MyGo 1.0 migration and scrolling fixes
 
 - Migrate the desktop and Android interfaces to MyGo 1.0's retained UI, with local playback, lyrics and settings updates.

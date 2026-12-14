@@ -228,6 +228,8 @@ func (a *app) mobileSongActions() {
 	}
 }
 func (a *app) mobileQueueBody() {
+	sel := newSongSelection()
+	a.queueSelection(sel)
 	type queueRow struct {
 		order, index int
 		track        music.Track
@@ -256,25 +258,36 @@ func (a *app) mobileQueueBody() {
 	}, func() {
 		list := ui.List(items, func(row queueRow) string { return fmt.Sprintf("%d:%s:%s", row.order, row.track.Source, row.track.ID) }, func(row queueRow, _ ui.ListRow) {
 			tr := &row.track
-			a.mobileSongRow(tr, func() {
-				_, at := a.pl.PlayOrder()
-				if row.order == at {
-					a.pl.TogglePlay()
-				} else {
-					a.pl.Jump(row.index)
-				}
-			}, func() {
-				ui.Show(func() bool { a.ps.queueRev.Get(); _, at := a.pl.PlayOrder(); return row.order == at }, func() {
-					ui.Text(T("Now Playing")).Style(sty.FontSize(11), sty.TextColor(a.pal.accent))
+			normal := func() {
+				a.mobileSongRow(tr, func() {
+					_, at := a.pl.PlayOrder()
+					if row.order == at {
+						a.pl.TogglePlay()
+					} else {
+						a.pl.Jump(row.index)
+					}
 				}, func() {
-					ui.DynamicOn(a.queueTab.Get, func(tab int) {
-						if tab == 0 {
-							iconButton(iconX, 18, a.pal.muted, T("Remove from Queue")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.pl.RemoveOrder(row.order) })
-						} else {
-							iconButton(iconPlus, 20, a.pal.muted, T("Add to Queue")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.enqueueTrack(*tr) })
-						}
+					ui.Show(func() bool { a.ps.queueRev.Get(); _, at := a.pl.PlayOrder(); return row.order == at }, func() {
+						ui.Text(T("Now Playing")).Style(sty.FontSize(11), sty.TextColor(a.pal.accent))
+					}, func() {
+						ui.DynamicOn(a.queueTab.Get, func(tab int) {
+							if tab == 0 {
+								iconButton(iconX, 18, a.pal.muted, T("Remove from Queue")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.pl.RemoveOrder(row.order) })
+							} else {
+								iconButton(iconPlus, 20, a.pal.muted, T("Add to Queue")).Style(sty.Width(44), sty.Height(44)).OnClick(func() { a.enqueueTrack(*tr) })
+							}
+						})
 					})
 				})
+			}
+			ui.Dynamic(func() {
+				a.ps.queueRev.Get()
+				_, at := a.pl.PlayOrder()
+				if row.order > at && a.queueTab.Get() == 0 {
+					a.selectSong(sel, row.order, tr, normal)
+				} else {
+					normal()
+				}
 			})
 		}).RowHeight(64).Style(sty.Grow(1), sty.MinHeight(0))
 		list.TrackScroll(a.drawerList)

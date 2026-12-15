@@ -192,16 +192,20 @@ type app struct {
 	ps           playerState
 	pal          palette
 
-	pluginInventory *davsync.Inventory
-	island          *musicIsland
-	startup         startupControl
-	imageCache      *music.ImageCache
-	developer       developerState
-	hotkeys         hotkeyState
-	proxyEdit       *proxyDraft
-	dlyr            *desktopLyrics
-	screen          fullscreenWindow
-	displayRelease  func()
+	pluginInventory   *davsync.Inventory
+	island            *musicIsland
+	wallpaper         *musicWallpaper
+	wallpaperNote     string
+	wallpaperRecovery wallpaperRecovery
+	wallpaperPicking  bool
+	startup           startupControl
+	imageCache        *music.ImageCache
+	developer         developerState
+	hotkeys           hotkeyState
+	proxyEdit         *proxyDraft
+	dlyr              *desktopLyrics
+	screen            fullscreenWindow
+	displayRelease    func()
 
 	// libs are the sources, the built-in one first, and what the app has of
 	// each. The active one's is embedded: a.mine is what the active source
@@ -651,8 +655,9 @@ func Run() error {
 		a.initMedia()
 		a.volume.Set(a.settings.Volume)
 		a.pl.SetVolume(a.settings.Volume)
+		atLogin := runtime.GOOS == "windows" && mygo.App.WasOpenedAtLogin()
 		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Hidden:        runtime.GOOS == "windows" && mygo.App.WasOpenedAtLogin(),
+			Hidden:        atLogin,
 			Title:         mygo.App.Name(),
 			Width:         1280,
 			Height:        860,
@@ -707,9 +712,9 @@ func Run() error {
 		a.win.OnHide(func() { go debug.FreeOSMemory() })
 		// Shown or switched to a while after, it shows what's new.
 		a.win.OnFocus(a.freshenHome)
-		a.applyTray()
-		if runtime.GOOS == "windows" && a.tray == nil {
-			a.win.Show()
+		a.installStartupTray(atLogin)
+		if runtime.GOOS == "windows" {
+			a.initMusicWallpaper()
 		}
 		for _, link := range a.links {
 			a.openLink(link)
@@ -735,6 +740,9 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.cancelStartupTray()
+		a.cancelWallpaperRecovery()
+		a.stopMusicWallpaper()
 		a.settings.Volume = a.volume.Peek()
 		a.settings.save()
 		a.saveSession()

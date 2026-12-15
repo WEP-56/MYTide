@@ -2,6 +2,7 @@ package music
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -311,8 +312,65 @@ func (c *ImageCache) readLocked(e *imageEntry) ([]byte, bool) {
 	return b, true
 }
 
+// LoadWallpaper fetches the source representation for a desktop wallpaper.
+// Windows requires a local file and may cache it, so only public artwork with
+// policy that permits ordinary persistence can leave the application.
+// Use no thumbnail cache/disk writes on this path until policy is known.
+func (r ImageRequest) LoadWallpaper(ctx context.Context) (ImageResult, error) {
+	if r.private() {
+		return ImageResult{}, errors.New("authenticated artwork is not a desktop picture")
+	}
+	if path, ok := PathOf(r.url); ok {
+		if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") {
+			return ImageResult{}, errors.New("network path is not a local picture")
+		}
+		if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > maxFetch {
+			return ImageResult{}, errors.New("not a bounded artwork file")
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return ImageResult{}, err
+		}
+		defer file.Close()
+		st, err := file.Stat()
+		if err != nil || !st.Mode().IsRegular() || st.Size() > maxFetch {
+			return ImageResult{}, errors.New("not a bounded artwork file")
+		}
+		b, err := io.ReadAll(io.LimitReader(file, maxFetch+1))
+		if err != nil || len(b) > maxFetch {
+			return ImageResult{}, errors.New("cannot read artwork file")
+		}
+		return ImageResult{Data: b, AllowStale: true, CheckAt: time.Now().Add(10 * time.Minute)}, nil
+	}
+	// A normal cover view may already have fetched the same original URL.
+	// Only an exact, untransformed, fresh public representation can pass;
+	// never use a cached thumbnail or a stale policy decision for Windows.
+	if c := r.cache; c != nil && r.Current() {
+		c.mu.Lock()
+		c.initLocked()
+		if e := c.entries[r.key]; e != nil && e.Parent == "" && e.AllowStale && c.now().Before(e.Until) {
+			if data, ok := c.readLocked(e); ok {
+				res := c.result(r, e, data)
+				c.mu.Unlock()
+				return res, nil
+			}
+		}
+		c.mu.Unlock()
+	}
+	r.cache = nil
+	result, err := r.networkContext(ctx, nil)
+	if err == nil && (!result.AllowStale || result.NoStore) {
+		return ImageResult{}, errors.New("source policy does not allow desktop artwork")
+	}
+	return result, err
+}
+
 func (r ImageRequest) network(old *imageEntry) (ImageResult, error) {
-	req, err := http.NewRequest("GET", r.url, nil)
+	return r.networkContext(context.Background(), old)
+}
+
+func (r ImageRequest) networkContext(ctx context.Context, old *imageEntry) (ImageResult, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", r.url, nil)
 	if err != nil {
 		return ImageResult{}, err
 	}

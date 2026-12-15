@@ -1,5 +1,12 @@
 # MYTide changes
 
+## 0.6.0 — Windows music wallpaper
+
+- Use album artwork or a local picture as the primary desktop wallpaper and control playback from the desktop.
+- Restore the original picture on exit and respect wallpaper changes made outside MYTide.
+- Wait for the Windows desktop and tray at login and skip inactive displays when finding the primary monitor.
+- See [release notes](docs/releases/v0.6.0.md).
+
 ## 0.5.1 — Batch queue editing
 
 - Select songs to play next or append in list order, or queue a whole playlist or album.

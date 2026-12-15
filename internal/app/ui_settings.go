@@ -223,6 +223,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					a.setStartup(enabled)
 				})
 			})
+			a.musicWallpaperSetting(row)
 		}
 		row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
 			boundSwitch(

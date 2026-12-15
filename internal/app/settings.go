@@ -34,6 +34,10 @@ type settings struct {
 	// it on.
 	Notch  bool           `json:"notch"`
 	Island islandSettings `json:"island"`
+	// Windows only. A local opt-in, separate from both existing overlays.
+	MusicWallpaper       bool   `json:"musicWallpaper,omitempty"`
+	MusicWallpaperCustom bool   `json:"musicWallpaperCustom,omitempty"`
+	MusicWallpaperImage  string `json:"musicWallpaperImage,omitempty"`
 	// DesktopLyrics shows a bar of the song's lyrics over the taskbar: the
 	// listener turns it on. The rest say how that bar looks and where it
 	// sits, their zero values keeping it as it began: floating above the

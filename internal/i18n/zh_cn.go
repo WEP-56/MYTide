@@ -2,6 +2,26 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Wallpaper image": "壁纸图片",
+	"Use the original album image, or select one picture from this device. The selected picture is copied locally, not uploaded.": "使用专辑封面的原图，或选择本机的一张图片。所选图片仅复制到本机，不会上传。",
+	"Original album cover":     "原图专辑封面",
+	"Custom wallpaper":         "自设壁纸",
+	"Choose a wallpaper image": "选择壁纸图片",
+	"Wallpaper images":         "壁纸图片",
+	"Change image":             "更换图片",
+	"Choose a readable PNG, JPEG, WebP, or GIF image within 48 MiB.": "请选择 48 MiB 以内、可以打开的 PNG、JPEG、WebP 或 GIF 图片。",
+	"Select a valid custom wallpaper before enabling it.":            "请先选择一张可用的自设壁纸，再开启壁纸功能。",
+	"Replace wallpaper with MYTide":                                  "替换壁纸为 MYTide",
+	"Temporarily change the primary Windows desktop picture. Turn off or quit to restore it. Click the cover to expand the player and again for the queue; click the title to collapse.": "临时更换 Windows 主屏幕壁纸。关闭此项或退出后恢复。点击封面展开播放器，再点查看待播清单，点击歌名收起。",
+	"Wallpaper needs a static Windows picture in Fill, Fit or Stretch mode.":     "请在 Windows 个性化中设置静态图片，选择填充、适应或拉伸。",
+	"Windows wallpaper changed. MYTide has yielded control.":                     "检测到 Windows 壁纸已更换，MYTide 已停止接管。",
+	"Could not restore the Windows wallpaper. MYTide will retry at next launch.": "未能恢复 Windows 壁纸，MYTide 将在下次启动时重试。",
+	"Could not start the Windows wallpaper.":                                     "无法启用 MYTide 壁纸。",
+	"Windows desktop unavailable.":                                               "当前 Windows 桌面不可用。",
+	"Expand wallpaper player":                                                    "展开壁纸播放器",
+	"Collapse wallpaper player":                                                  "收起壁纸播放器",
+	"Could not save the wallpaper preference.":                                   "无法保存壁纸设置。",
+
 	"Start with Windows": "开机自启",
 	"Start in the system tray after signing in. Move the app first, then enable this setting.": "登录 Windows 后启动并驻留托盘。请先将程序放到固定位置，再开启此项。",
 	"Couldn't update startup settings. Please try again.":                                      "无法更新开机自启设置，请重试。",

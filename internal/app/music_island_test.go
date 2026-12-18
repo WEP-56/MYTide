@@ -14,14 +14,15 @@ import (
 
 func TestMusicIslandSettingsMigration(t *testing.T) {
 	s := defaultSettings()
-	if err := json.Unmarshal([]byte(`{"volume":0.4,"notch":true}`), &s); err != nil {
+	if err := json.Unmarshal([]byte(`{"volume":0.4,"notch":true,"island":{"width":440}}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.Island.Enabled || !s.Island.Visualizer || !s.Island.ShowIdle || s.Island.Width != 326 || s.Island.Top != 10 {
+	if s.Island.Enabled || !s.Island.Visualizer || !s.Island.ShowIdle || s.Island.Size != 100 || s.Island.Top != 10 {
 		t.Fatalf("legacy settings: %+v", s.Island)
 	}
 	s.Island.Enabled, s.Island.ClickToExpand, s.Island.ShowIdle = true, true, false
 	s.Island.Theme, s.Island.Content, s.Island.Display = "cover", "title", 44
+	s.Island.Size = 130
 	b, _ := json.Marshal(s)
 	got := defaultSettings()
 	if err := json.Unmarshal(b, &got); err != nil {
@@ -30,8 +31,8 @@ func TestMusicIslandSettingsMigration(t *testing.T) {
 	if got.Island != s.Island {
 		t.Fatalf("settings roundtrip: %+v", got.Island)
 	}
-	invalid := (islandSettings{Width: 9999, Top: -10, Theme: "bad", Content: "bad"}).normalized()
-	if invalid.Width != 480 || invalid.Top != 0 || invalid.Theme != "system" || invalid.Content != "lyrics" {
+	invalid := (islandSettings{Size: 9999, Top: -10, Theme: "bad", Content: "bad"}).normalized()
+	if invalid.Size != 100 || invalid.Top != 0 || invalid.Theme != "system" || invalid.Content != "lyrics" {
 		t.Fatalf("invalid settings: %+v", invalid)
 	}
 }
@@ -224,5 +225,23 @@ func TestMusicIslandFramesAndControls(t *testing.T) {
 	tt.Frame()
 	if dir != "" {
 		saveFrame(t, dir, "island-system.png", tt.Image())
+	}
+}
+
+func TestMusicIslandLiveSize(t *testing.T) {
+	a := newTestApp()
+	a.settings.Island = defaultIslandSettings()
+	n := &musicIsland{a: a, canvasW: 560}
+	var c *ui.Context
+	tt := ui.NewTester(func() { c = ui.Current(); n.view() }, float32(840), float32(375))
+	settled(tt)
+	for _, size := range []int{80, 150, 100} {
+		a.settings.Island.Size = size
+		bump(a.settingsRev)
+		settled(tt)
+		z := float32(size) / 100
+		if c.Zoom() != z || n.clipScale != float64(z) {
+			t.Fatalf("size %d: zoom %v, clip %v", size, c.Zoom(), n.clipScale)
+		}
 	}
 }

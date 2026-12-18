@@ -90,6 +90,9 @@ func (a *app) accountNavigation() {
 		a.menuItem(iconSettings, T("Settings"), "Ctrl+,").OnClick(func() {
 			a.openSettings()
 		})
+		a.menuItem(iconComponents, T("Components"), "").OnClick(func() {
+			a.open(route{page: pageComponents})
+		})
 		a.menuItem(iconPalette, T("Appearance"), "").OnClick(func() {
 			a.open(route{page: pageAppearance})
 		})

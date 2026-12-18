@@ -206,6 +206,56 @@ func settingsRowView(p palette, label, desc string, control func()) {
 	})
 }
 
+func (a *app) componentsPage() {
+	a.scrollPage(func() {
+		a.heading(T("Components"), "MYTide")
+		ui.Dynamic(func() {
+			a.settingsRev.Get()
+			a.externalRev.Get()
+			s := &a.settings
+			add := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
+				a.settingsGroup(a.pal, settingsSection{id, title, icon, build}, title, "")
+			}
+			add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) { a.desktopLyricsSettings(row, block) })
+
+			if runtime.GOOS == "windows" {
+				add("music-island", T("Music Island"), iconLaptop, func(row settingsRow, block settingsBlock) {
+					a.musicIslandSettings(row)
+				})
+			}
+			// Only on macOS, the one with a notch player.
+			if a.notch != nil {
+				add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
+					row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
+						boundSwitch(
+							&s.Notch).Key("notch").Label(T("Show the Notch Player")).OnChange(func() {
+							a.changed()
+						})
+					})
+					row(T("Show Activity While Playing"), T("The cover and levels beside the notch, which can cover menu bar icons there"), func() {
+						boundSwitch(
+							&s.NotchActivity).Key("activity").Label(T("Show Activity While Playing")).Disabled(!s.Notch).OnChange(func() {
+							a.changed()
+						})
+					})
+					row(T("Keep It Showing Without a Notch"), T("When off, move the pointer to the top center of the screen to bring it up, without covering the menu bar"), func() {
+						boundSwitch(
+							&s.NotchVirtual).Key("virtual").Label(T("Keep It Showing Without a Notch")).Disabled(!s.Notch).OnChange(func() {
+							a.changed()
+						})
+					})
+				})
+			}
+
+			if runtime.GOOS == "windows" {
+				add("desktop-wallpaper", T("Desktop Wallpaper"), iconLaptop, func(row settingsRow, block settingsBlock) {
+					a.musicWallpaperSetting(row)
+				})
+			}
+		})
+	})
+}
+
 // settingsSections are the pages of the settings, those that apply here.
 func (a *app) settingsSections(p palette) []settingsSection {
 	s := &a.settings
@@ -223,7 +273,6 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					a.setStartup(enabled)
 				})
 			})
-			a.musicWallpaperSetting(row)
 		}
 		row(T("Low overhead mode"), T("Keep playback and loading; turn off stage, backgrounds, visualizers and decorative motion. Your appearance choices are kept."), func() {
 			boundSwitch(
@@ -289,35 +338,6 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		}
 	})
 
-	if runtime.GOOS == "windows" {
-		add("music-island", T("Music Island"), iconLaptop, func(row settingsRow, block settingsBlock) {
-			a.musicIslandSettings(row)
-		})
-	}
-	// Only on macOS, the one with a notch player.
-	if a.notch != nil {
-		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
-			row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
-				boundSwitch(
-					&s.Notch).Key("notch").Label(T("Show the Notch Player")).OnChange(func() {
-					a.changed()
-				})
-			})
-			row(T("Show Activity While Playing"), T("The cover and levels beside the notch, which can cover menu bar icons there"), func() {
-				boundSwitch(
-					&s.NotchActivity).Key("activity").Label(T("Show Activity While Playing")).Disabled(!s.Notch).OnChange(func() {
-					a.changed()
-				})
-			})
-			row(T("Keep It Showing Without a Notch"), T("When off, move the pointer to the top center of the screen to bring it up, without covering the menu bar"), func() {
-				boundSwitch(
-					&s.NotchVirtual).Key("virtual").Label(T("Keep It Showing Without a Notch")).Disabled(!s.Notch).OnChange(func() {
-					a.changed()
-				})
-			})
-		})
-	}
-
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
 		row(T("Quality"), T("What's asked of plugins that have a choice, from the next song on"), func() {
 			labels := make([]string, len(qualityLevels))
@@ -353,7 +373,6 @@ func (a *app) settingsSections(p palette) []settingsSection {
 
 	if !mobileShell {
 		add("network", T("Network"), iconSettings, func(row settingsRow, block settingsBlock) { a.proxySettings(row) })
-		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) { a.desktopLyricsSettings(row, block) })
 	}
 	if hotkeysAvailable() {
 		add("hotkeys", T("Global shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) { a.hotkeySettingsView(row, block) })

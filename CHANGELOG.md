@@ -1,5 +1,11 @@
 # MYTide changes
 
+## 0.6.1 — Desktop components and Music Island sizing
+
+- Move desktop lyrics, the Windows Music Island and wallpaper, and the macOS notch player to Components in the app menu.
+- Replace expanded width with 80%–150% scaling for both compact and expanded Music Island views.
+- See [release notes](docs/releases/v0.6.1.md).
+
 ## 0.6.0 — Windows music wallpaper
 
 - Use album artwork or a local picture as the primary desktop wallpaper and control playback from the desktop.

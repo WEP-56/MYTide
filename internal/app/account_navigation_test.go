@@ -55,6 +55,18 @@ func TestAccountNavigation(t *testing.T) {
 			settled(tt)
 			tt.Click(T("App Menu"))
 			settled(tt)
+			if err := tt.Click(T("Components")); err != nil {
+				t.Fatal(err)
+			}
+			if a.route.Get().page != pageComponents || a.manageMenuOpen.Get() {
+				t.Fatal("components route did not close menu")
+			}
+			settled(tt)
+			if !tt.HasText(T("Desktop Lyrics")) {
+				t.Fatal("missing desktop lyrics on components page")
+			}
+			tt.Click(T("App Menu"))
+			settled(tt)
 			a.dav.loaded = true
 			if err := tt.Click(T("Cloud Sync")); err != nil {
 				t.Fatal(err)

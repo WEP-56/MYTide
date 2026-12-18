@@ -32,6 +32,8 @@ type musicIsland struct {
 	clipAttached           bool
 }
 
+const islandExpandedWidth = 326
+
 func newMusicIsland(a *app) *musicIsland {
 	n := &musicIsland{a: a, canvasW: 560}
 	n.win = mygo.NewWindow(mygo.WindowOptions{
@@ -48,7 +50,7 @@ func newMusicIsland(a *app) *musicIsland {
 	if initial.W <= 0 {
 		initial = ui.Rect{X: 232, W: 96, H: 32}
 	}
-	setIslandWindowShape(n.win.NativeHandle(), initial, a.settings.Island.Attached, islandWindowScale(n.win.NativeHandle()))
+	setIslandWindowShape(n.win.NativeHandle(), initial, a.settings.Island.Attached, islandWindowScale(n.win.NativeHandle())*float64(a.settings.Island.zoom()))
 	n.win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
@@ -88,8 +90,11 @@ func (n *musicIsland) apply() {
 		n.displayKeys[i] = islandDisplayKey(d.Label)
 	}
 	d := islandDisplay(s.Display, s.DisplayKey, n.displays, n.displayKeys, mygo.Screen.PrimaryDisplay())
-	n.canvasW = float32(min(560, max(240, d.Bounds.Width)))
-	n.x, n.y = d.Bounds.X+(d.Bounds.Width-int(n.canvasW))/2, d.Bounds.Y+s.Top-8
+	// Layout uses unzoomed units. Native bounds and cursor positions use screen DIPs.
+	z := s.zoom()
+	width := min(int(math.Round(float64(560*z))), max(240, d.Bounds.Width))
+	n.canvasW = float32(width) / z
+	n.x, n.y = d.Bounds.X+(d.Bounds.Width-width)/2, d.Bounds.Y+s.Top-int(math.Round(float64(8*z)))
 	if s.Attached {
 		n.y = d.Bounds.Y
 	}
@@ -98,9 +103,9 @@ func (n *musicIsland) apply() {
 	n.bridge = ui.Rect{}
 	if n.win != nil {
 		n.win.SetIgnoreMouseEvents(s.ClickThrough)
-		n.win.SetBounds(mygo.Rectangle{X: n.x, Y: n.y, Width: int(n.canvasW), Height: 250})
+		n.win.SetBounds(mygo.Rectangle{X: n.x, Y: n.y, Width: width, Height: int(math.Ceil(float64(250 * z)))})
 		if n.visual.W > 0 {
-			setIslandWindowShape(n.win.NativeHandle(), n.visual, s.Attached, islandWindowScale(n.win.NativeHandle()))
+			setIslandWindowShape(n.win.NativeHandle(), n.visual, s.Attached, islandWindowScale(n.win.NativeHandle())*float64(z))
 		}
 		n.bump()
 	}
@@ -184,7 +189,8 @@ func (n *musicIsland) poll() {
 			n.win.ShowInactive()
 		}
 		pt := mygo.Screen.CursorScreenPoint()
-		x, y := float32(pt.X-n.x), float32(pt.Y-n.y)
+		z := s.zoom()
+		x, y := float32(pt.X-n.x)/z, float32(pt.Y-n.y)/z
 		before := n.open
 		n.hover(now, islandContains(n.visual, x, y, s.Attached), islandContains(n.bridge, x, y, s.Attached), islandDragging(n.win.NativeHandle()))
 		if before != n.open {
@@ -300,7 +306,7 @@ func (n *musicIsland) view() {
 		width = max(96, min(n.canvasW-48, width))
 		h := float32(32)
 		if n.open {
-			width = min(float32(s.Width), n.canvasW-32)
+			width = min(islandExpandedWidth, n.canvasW-32)
 			h = 188
 			if tr == nil {
 				h = 84
@@ -331,10 +337,15 @@ func (n *musicIsland) view() {
 		}
 		return ui.Rect{X: (n.canvasW - w) / 2, Y: y, W: w, H: h}
 	})
-	ui.Watch(rect.Get, func(r, _ ui.Rect) {
-		scale := float64(1)
+	ui.Effect(func() {
+		n.rev.Get()
+		a.settingsRev.Get()
+		r := rect.Get()
+		z := a.settings.Island.zoom()
+		c.SetZoom(z)
+		scale := float64(z)
 		if n.win != nil {
-			scale = islandWindowScale(n.win.NativeHandle())
+			scale *= islandWindowScale(n.win.NativeHandle())
 		}
 		attached := a.settings.Island.Attached
 		if r != n.visual || scale != n.clipScale || attached != n.clipAttached {
@@ -399,7 +410,7 @@ func (n *musicIsland) view() {
 				})
 			})
 			ui.Show(func() bool { return openAnim.Get() > .02 }, func() {
-				expandedW := min(float32(s.Width), n.canvasW-32)
+				expandedW := min(islandExpandedWidth, n.canvasW-32)
 				ui.Column().Style(sty.Position(sty.Absolute), sty.Left(func() float32 { return (rect.Get().W - expandedW) / 2 }), sty.Top(0), sty.Width(expandedW), sty.Padding(16), sty.Gap(8), ui.LiveOpacity(func() float32 { return max(0, min(1, (openAnim.Get()-.15)/.65)) })).Children(func() {
 					if tr == nil {
 						ui.Row().Style(sty.Gap(12), sty.Align(sty.Center)).Children(func() {

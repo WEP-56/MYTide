@@ -533,6 +533,8 @@ func (a *app) content() {
 			a.libraryPage()
 		case pageSettings:
 			a.embeddedSettingsPage()
+		case pageComponents:
+			a.componentsPage()
 		case pageAppearance:
 			a.appearancePage()
 		case pageCloudSync:
@@ -931,5 +933,7 @@ func (a *app) view() {
 	}, func(_ struct {
 		language string
 		caps     int
-	}) { a.viewBody() })
+	}) {
+		a.viewBody()
+	})
 }

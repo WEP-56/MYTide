@@ -13,7 +13,7 @@ type islandSettings struct {
 	Theme          string `json:"theme"`
 	Content        string `json:"content"`
 	Visualizer     bool   `json:"visualizer"`
-	Width          int    `json:"width"`
+	Size           int    `json:"size"`
 	Top            int    `json:"top"`
 	Display        int64  `json:"display"`
 	DisplayKey     string `json:"displayKey,omitempty"`
@@ -23,8 +23,14 @@ type islandSettings struct {
 	HideFullscreen bool   `json:"hideFullscreen"`
 }
 
+var islandSizes = [...]int{80, 90, 100, 110, 120, 130, 140, 150}
+
+func (s islandSettings) zoom() float32 {
+	return float32(s.normalized().Size) / 100
+}
+
 func defaultIslandSettings() islandSettings {
-	return islandSettings{Attached: true, Theme: "dark", Content: "lyrics", Visualizer: true, Width: 326, Top: 10, ShowIdle: true}
+	return islandSettings{Attached: true, Theme: "dark", Content: "lyrics", Visualizer: true, Size: 100, Top: 10, ShowIdle: true}
 }
 
 func (s islandSettings) normalized() islandSettings {
@@ -34,10 +40,9 @@ func (s islandSettings) normalized() islandSettings {
 	if !slices.Contains([]string{"lyrics", "title", "none"}, s.Content) {
 		s.Content = "lyrics"
 	}
-	if s.Width == 0 {
-		s.Width = 326
+	if !slices.Contains(islandSizes[:], s.Size) {
+		s.Size = 100
 	}
-	s.Width = max(300, min(480, s.Width))
 	s.Top = max(0, min(80, s.Top))
 	return s
 }
@@ -67,13 +72,15 @@ func (a *app) musicIslandSettings(row settingsRow) {
 	selectString("island-content", T("Compact Content"), T("Lyrics fall back to the song title when unavailable"), &s.Content,
 		[]string{"lyrics", "title", "none"}, []string{T("Lyrics"), T("Song Title"), T("Cover Only")})
 	toggle("island-spectrum", T("Show Spectrum"), T("Animate the island using the music being played"), &s.Visualizer)
-	row(T("Expanded Width"), T("Size of the playback panel in logical pixels"), func() {
-		values := []int{326, 380, 440}
-		choice("island-width", T("Expanded Width"), []string{"326", "380", "440"}, max(0, slices.Index(values, s.Width)), func(i int) {
-			s.Width = values[i]
+	row(T("Island Size"), T("Scale both the compact and expanded island"), func() {
+		labels := make([]string, len(islandSizes))
+		for i, size := range islandSizes {
+			labels[i] = fmt.Sprintf("%d%%", size)
+		}
+		choice("island-size", T("Island Size"), labels, slices.Index(islandSizes[:], s.normalized().Size), func(i int) {
+			s.Size = islandSizes[i]
 			a.changed()
 		})
-
 	})
 	if !s.Attached {
 		row(T("Top Spacing"), T("Distance from the top edge in logical pixels"), func() {

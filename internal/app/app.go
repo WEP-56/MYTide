@@ -164,6 +164,7 @@ const (
 	pageSettings
 	pageAppearance
 	pageCloudSync
+	pageComponents
 )
 
 type route struct {

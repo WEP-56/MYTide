@@ -116,7 +116,7 @@ func TestDesktopLyricsAndProxyFrames(t *testing.T) {
 		tt.SetDark(dark)
 		settled(tt)
 		saveFrame(t, dir, fmt.Sprintf("proxy-dark-%v.png", dark), tt.Image())
-		a.settingsQuery.Set(T("Desktop Lyrics"))
+		a.route.Set(route{page: pageComponents})
 		a.settings.DesktopLyrics = true
 		tt.Frame()
 		settled(tt)

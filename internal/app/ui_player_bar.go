@@ -62,34 +62,64 @@ func playerLayout(w float32) barLayout {
 	return l
 }
 
-func (a *app) playerBar() {
+func (a *app) playerBar(d *playbackDock) {
 	c := ui.Current()
 	p, pl := a.pal, a.pl
-	width := ui.NewMemo(func() float32 { return min(1120, max(0, c.Size().Get().Width-a.sideWidth()-32)) })
-	layout := ui.NewMemoFunc(func() barLayout { return playerLayout(width.Get()) }, nil)
+	width := ui.NewMemo(func() float32 {
+		if d != nil {
+			return c.Size().Get().Width
+		}
+		return min(1120, max(0, c.Size().Get().Width-a.sideWidth()-32))
+	})
+	layout := ui.NewMemoFunc(func() barLayout {
+		if d != nil {
+			return dockLayout(width.Get())
+		}
+		return playerLayout(width.Get())
+	}, nil)
 	colors := ui.NewMemo(func() tideArtPal {
 		tr := a.ps.track.Get()
 		a.settingsRev.Get()
+		if d != nil {
+			return tideArtPal{}
+		}
 		if tr != nil {
 			a.art.watch(sized(tr.Album.ImageURL, 600), false)
 		}
 		return a.currentArtPal()
 	})
 	accent := func() sty.Color {
+		if d != nil {
+			return d.accent.Get()
+		}
 		if c.Theme().Dark {
 			return colors.Get().soft
 		}
 		return colors.Get().deep
 	}
 	playBG := func() sty.Color {
+		if d != nil {
+			return accent()
+		}
 		if a.ps.track.Get() == nil {
 			return p.tint
 		}
 		return colors.Get().accent
 	}
-	ui.Row().Key("player-wrap").Style(sty.Position(sty.Absolute), sty.Left(16), sty.Right(16), sty.Bottom(12), sty.Height(88), sty.Justify(sty.Center)).PassThrough(true).Children(func() {
-		pill := ui.Box().Key("player-pill").Style(sty.Width(width), sty.Height(88), sty.Radius(30), sty.Background(p.card), sty.BorderWidth(.5), sty.BorderColor(p.hairline))
-		shadowFloat(pill, p)
+	wrap := ui.Row().Key("player-wrap").Style(sty.Justify(sty.Center)).PassThrough(true)
+	if d != nil {
+		wrap.Style(sty.Height(dockHeight), sty.NoShrink(true))
+	} else {
+		wrap.Style(sty.Position(sty.Absolute), sty.Left(16), sty.Right(16), sty.Bottom(12), sty.Height(88))
+	}
+	wrap.Children(func() {
+		pill := ui.Box().Key("player-pill").Style(sty.Width(width))
+		if d != nil {
+			pill.Style(sty.Height(dockHeight), sty.Background(d.bg.Get))
+		} else {
+			pill.Style(sty.Height(88), sty.Radius(30), sty.Background(p.card), sty.BorderWidth(.5), sty.BorderColor(p.hairline))
+			shadowFloat(pill, p)
+		}
 		pill.ContextMenu(func(m *ui.Menu) {
 			if tr := a.ps.track.Peek(); tr != nil {
 				a.songItems(tr, "")(m)
@@ -120,24 +150,38 @@ func (a *app) playerBar() {
 			slot("info", func(e ui.Element) {
 				e.Children(func() {
 					b := ui.ButtonBase().Key("info").Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Gap(12), sty.Align(sty.Center)).Label(T("Open Now Playing")).Disabled(func() bool { return a.ps.track.Get() == nil })
-					b.OnClick(func() { a.nowPlaying.Set(true) })
+					if d != nil {
+						b.Style(sty.Reverse(true))
+					}
+					b.OnClick(func() {
+						if d != nil {
+							a.queueOpen.Set(false)
+						}
+						a.nowPlaying.Set(true)
+					})
 					b.Children(func() {
 						coverSize := func() float32 {
-							if layout.Get().mode == 2 {
+							if d == nil && layout.Get().mode == 2 {
 								return 60
 							}
 							return 48
 						}
+						radius := float32(18)
+						align := sty.Start
+						if d != nil {
+							radius = 10
+							align = sty.End
+						}
 						ui.Box().Key("mini-cover").Style(sty.Width(coverSize), sty.Height(coverSize), sty.NoShrink(true)).Children(func() {
 							ui.DynamicOn(a.ps.track.Get, func(tr *music.Track) {
 								if tr != nil {
-									a.coverFillSeeded(tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 120, 18)
+									a.coverFillSeeded(tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 120, radius)
 								} else {
-									ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Radius(18), sty.Background(p.card2), sty.Align(sty.Center), sty.Justify(sty.Center)).Children(func() { ui.Icon(iconNote).Style(sty.Width(20), sty.Height(20), sty.TextColor(p.faint)) })
+									ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Radius(radius), sty.Background(p.card2), sty.Align(sty.Center), sty.Justify(sty.Center)).Children(func() { ui.Icon(iconNote).Style(sty.Width(20), sty.Height(20), sty.TextColor(p.faint)) })
 								}
 							})
 						})
-						ui.Column().Style(sty.Grow(1), sty.Shrink(1), sty.MinWidth(0), sty.Gap(3)).Children(func() {
+						ui.Column().Style(sty.Grow(1), sty.Shrink(1), sty.MinWidth(0), sty.Gap(3), sty.Align(align)).Children(func() {
 							ui.Text(func() string {
 								if tr := a.ps.track.Get(); tr != nil {
 									return tr.Name
@@ -208,7 +252,18 @@ func (a *app) playerBar() {
 				}
 				return p.muted
 			}, pl.CycleRepeat)
-			button("lyrics", func() *ui.SVG { return iconMicVocal }, T("Lyrics"), func() sty.Color { return p.muted }, func() {
+			button("lyrics", func() *ui.SVG { return iconMicVocal }, T("Lyrics"), func() sty.Color {
+				if d != nil && a.dockLyrics.Get() && !a.queueOpen.Get() {
+					return accent()
+				}
+				return p.muted
+			}, func() {
+				if d != nil {
+					if tr := a.ps.track.Peek(); tr == nil || tr.ShowID == "" {
+						a.setDock(!a.dockLyrics.Peek() || a.queueOpen.Peek(), false)
+						return
+					}
+				}
 				if a.ps.track.Peek() != nil {
 					a.nowPlaying.Set(true)
 					if tr := a.ps.track.Peek(); tr != nil && tr.ShowID != "" {
@@ -223,14 +278,32 @@ func (a *app) playerBar() {
 					return accent()
 				}
 				return p.muted
-			}, func() { a.queueOpen.Set(!a.queueOpen.Peek()) })
+			}, func() {
+				if d != nil {
+					a.setDock(false, !a.queueOpen.Peek())
+					return
+				}
+				a.queueOpen.Set(!a.queueOpen.Peek())
+			})
 			slot("volume", func(e ui.Element) { e.Children(func() { a.volumeButton(p.muted) }) })
-			slot("slider", func(e ui.Element) { e.Children(func() { a.inlineVolumeBar(p.deep, p.card2, 72) }) })
+			slot("slider", func(e ui.Element) {
+				e.Children(func() {
+					if d != nil {
+						a.inlineVolumeBar(p.text, p.muted.Alpha(.28), 72)
+					} else {
+						a.inlineVolumeBar(p.deep, p.card2, 72)
+					}
+				})
+			})
 			slot("progress", func(e ui.Element) {
 				e.Children(func() {
 					ui.Row().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Gap(10), sty.Align(sty.Center)).Children(func() {
 						ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(sty.SingleLine(true), sty.Width(func() float32 { return timeLabelWidth(a.ps.pos.Get()) }), sty.NoShrink(true), sty.FontSize(10.5), sty.FontFeatures("tnum"), sty.TextColor(p.muted), sty.TextAlign(sty.End))
-						a.scrubber(&a.barScrub, p.card2, p.deep, 18, true).Style(sty.Grow(1), sty.MinWidth(0))
+						if d != nil {
+							a.scrubberTrack(&a.barScrub, p.muted.Alpha(.28), p.deep, 20, true, 3, d.accent).Style(sty.Grow(1), sty.MinWidth(0))
+						} else {
+							a.scrubber(&a.barScrub, p.card2, p.deep, 18, true).Style(sty.Grow(1), sty.MinWidth(0))
+						}
 						ui.Text(func() string { return clock(a.ps.dur.Get()) }).Style(sty.SingleLine(true), sty.Width(func() float32 { return timeLabelWidth(a.ps.dur.Get()) }), sty.NoShrink(true), sty.FontSize(10.5), sty.FontFeatures("tnum"), sty.TextColor(p.muted))
 					})
 				})

@@ -679,6 +679,8 @@ func (a *app) lyricsPane(tr *music.Track) {
 // linesStyle is how timedLines sets its lines: the size, weight and
 // leading of their type; quiet nearly hides them, under a hot comment.
 type linesStyle struct {
+	dock       *playbackDock
+	scroll     *ui.ScrollState
 	size       float32
 	weight     int
 	lineHeight float32
@@ -693,6 +695,11 @@ type linesStyle struct {
 func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn func() int, st linesStyle, quietFn func() bool, foot func()) {
 	c := ui.Current()
 	pl := a.pl
+	state, last := a.lyricScroll, &a.lyricAt
+	if st.dock != nil {
+		local := -2
+		state, last = st.scroll, &local
+	}
 	lineEls := map[int]ui.Element{}
 
 	indices := ui.NewMemoFunc(func() []int {
@@ -720,13 +727,13 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 			if lb.H <= 0 {
 				return false
 			}
-			y := ui.Untrack(a.lyricScroll.Y)
+			y := ui.Untrack(state.Y)
 			target = lb.Y - box.Y + y - box.H*0.3
 		}
-		maxY := ui.Untrack(a.lyricScroll.MaxY)
+		maxY := ui.Untrack(state.MaxY)
 		target = min(max(0, target), maxY)
-		a.lyricAt = cur
-		a.lyricScroll.ScrollTo(0, target, ui.Smooth)
+		*last = cur
+		state.ScrollTo(0, target, ui.Smooth)
 		return true
 	}
 
@@ -746,7 +753,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 		n     int
 		retry int
 	}) {
-		if s.cur == a.lyricAt && a.lyricAt != -2 {
+		if s.cur == *last && *last != -2 {
 			return
 		}
 		if !scrollToCur(s.cur) {
@@ -782,10 +789,16 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 
 				alpha := ui.AnimateTo(func() float32 {
 					al := float32(0.28)
+					if st.dock != nil {
+						al = .54
+					}
 					if on.Get() {
 						al = 1
 					} else if hovered.Get() {
 						al = 0.55
+						if st.dock != nil {
+							al = .8
+						}
 					}
 					if quietFn != nil && quietFn() {
 						// Nearly gone under a hot comment.
@@ -804,6 +817,20 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				lineEls[i] = line
 				ui.OnCleanup(func() { delete(lineEls, i) })
 
+				ink := func() sty.Color {
+					if st.dock == nil {
+						return white
+					}
+					if on.Get() {
+						return st.dock.accent.Get()
+					}
+					return c.Theme().Resolve(a.pal.text)
+				}
+				translationSize, translationAlpha := float32(17), float32(.7)
+				if st.dock != nil {
+					translationSize, translationAlpha = 13, .75
+					line.Style(sty.Padding(7, 10))
+				}
 				line.Children(func() {
 					// The line fades at paint time without rebuilding styles.
 					text := ui.Column().Style(
@@ -852,18 +879,18 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 											return int(lit*20 + 0.5)
 										})
 										ui.Text(w.Text).Key(wi).Style(sty.TextColor(func() sty.Color {
-											return white.Alpha(0.38 + 0.62*float32(step.Get())/20)
+											return ink().Alpha(0.38 + 0.62*float32(step.Get())/20)
 										}))
 									}
 								}).Key("words").Lang(lang).Style(sty.FontSize(st.size), sty.FontWeight(sty.Weight(st.weight)), sty.LineHeight(st.lineHeight), sty.LetterSpacing(-0.4))
 							}, func() {
-								ui.Text(l.Text).Lang(lang).Style(sty.FontSize(st.size), sty.FontWeight(sty.Weight(st.weight)), sty.LineHeight(st.lineHeight), sty.LetterSpacing(-0.4), sty.TextColor(white))
+								ui.Text(l.Text).Lang(lang).Style(sty.FontSize(st.size), sty.FontWeight(sty.Weight(st.weight)), sty.LineHeight(st.lineHeight), sty.LetterSpacing(-0.4), sty.TextColor(ink))
 							})
 						} else {
-							ui.Text(l.Text).Lang(lang).Style(sty.FontSize(st.size), sty.FontWeight(sty.Weight(st.weight)), sty.LineHeight(st.lineHeight), sty.LetterSpacing(-0.4), sty.TextColor(white))
+							ui.Text(l.Text).Lang(lang).Style(sty.FontSize(st.size), sty.FontWeight(sty.Weight(st.weight)), sty.LineHeight(st.lineHeight), sty.LetterSpacing(-0.4), sty.TextColor(ink))
 						}
 						if l.Translation != "" {
-							ui.Text(l.Translation).Style(sty.FontSize(17), sty.FontWeight(600), sty.TextColor(white.Alpha(0.7)))
+							ui.Text(l.Translation).Style(sty.FontSize(translationSize), sty.FontWeight(600), sty.TextColor(func() sty.Color { return ink().Alpha(translationAlpha) }))
 						}
 					})
 				})

@@ -33,7 +33,11 @@ func TestPlayerBarResize(t *testing.T) {
 			if !ok {
 				t.Fatalf("%d: missing %s", w, label)
 			}
-			if r.X < a.sideWidth()+16 || r.X+r.W > float32(w)-15 || r.Y+r.H > 800 {
+			left, right := a.sideWidth()+16, float32(w)-15
+			if windowsDock {
+				left, right = 14, float32(w)-14
+			}
+			if r.X < left || r.X+r.W > right || r.Y+r.H > 800 {
 				t.Errorf("%d: %s out of bounds %+v", w, label, r)
 			}
 		}

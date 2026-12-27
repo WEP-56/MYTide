@@ -97,8 +97,9 @@ func (c *artCache) watch(url string, backdrop bool) *artwork {
 	if a := c.get(url, backdrop); a != nil {
 		return a
 	}
-	key := url
-	if backdrop {
+	// Subscribe under the same request scope used by get and add.
+	key := c.request(url).MemoryKey(url)
+	if backdrop && !c.plain {
 		key += "#backdrop"
 	}
 	if c.sigs == nil {

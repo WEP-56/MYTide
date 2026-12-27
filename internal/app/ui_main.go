@@ -24,6 +24,7 @@ func (a *app) sideWidth() float32 {
 func (a *app) viewBody() {
 
 	c := ui.Current()
+	a.windowWidth = func() float32 { return c.Size().Get().Width }
 	c.SetThemes(appThemes())
 	a.pal = appPalette
 	ui.Watch(func() bool { return c.Theme().Dark }, func(dark, _ bool) { a.pal.dark = dark })
@@ -72,12 +73,29 @@ func (a *app) viewBody() {
 		ui.Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Stretch), sty.Background(a.pal.sidebar)).Children(func() {
 			ui.Show(func() bool { return !covered.Get() }, func() {
 				a.titleBar()
+				var dock *playbackDock
+				if windowsDock {
+					dock = a.newPlaybackDock()
+				}
 				ui.Row().Style(sty.Grow(1), sty.MinHeight(0), sty.Align(sty.Stretch)).Children(func() {
 					ui.Column().Key("sidebar").Style(sty.Width(a.sideWidth), sty.NoShrink(true)).Children(func() { a.sidebar() })
 					main := ui.Box().Key("main").Style(sty.Grow(1), sty.MinWidth(0), sty.Radius(22, 0, 0, 0), sty.Overflow(sty.Clip), sty.Background(a.pal.bg))
 					shadowSoft(main, a.pal)
-					main.Children(func() { a.content(); a.pageTop(); a.playerBar() })
+					main.Children(func() {
+						a.content()
+						a.pageTop()
+						if !windowsDock {
+							a.playerBar(nil)
+						}
+					})
+					if windowsDock {
+						ui.Box().Style(sty.Width(a.dockInset), sty.NoShrink(true))
+					}
 				})
+				if windowsDock {
+					a.playerBar(dock)
+					a.dockPanel(dock)
+				}
 			})
 		})
 		a.nowPlayingLayer(npOpen)
@@ -175,6 +193,8 @@ func (a *app) shortcuts() {
 	ui.Shortcut(0, ui.KeyEscape, func() {
 		if a.queueOpen.Peek() {
 			a.queueOpen.Set(false)
+		} else if windowsDock && !a.nowPlaying.Peek() && a.dockLyrics.Peek() {
+			a.dockLyrics.Set(false)
 		} else if a.isFullScreen() {
 			a.setFullScreen(false)
 		} else {
@@ -465,6 +485,9 @@ const pageGap = 12
 func (a *app) insets() (top, bottom float32) {
 	if mobileShell {
 		return 8, 8
+	}
+	if windowsDock {
+		return 14, 18
 	}
 	return 14, playerBarHeight
 }

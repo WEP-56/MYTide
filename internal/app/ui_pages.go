@@ -16,15 +16,14 @@ import (
 // columns returns how many cards of at least min DIPs fit across the page
 // (tracked on window size).
 func (a *app) columns(min float32) int {
-	w := ui.Current().Size().Get().Width
-	inner := w - sidebarWidth - 2*pagePad
+	inner := a.pageWidth() - 2*pagePad
 	return max(2, int((inner+20)/(min+20)))
 }
 
 // columnsPeek is columns without subscribing to window size.
 func (a *app) columnsPeek(min float32) int {
 	w := ui.Current().Size().Peek().Width
-	inner := w - sidebarWidth - 2*pagePad
+	inner := w - ui.Untrack(a.pageRailWidth) - 2*pagePad
 	if mobileShell {
 		inner = w - 2*pagePad
 		return max(1, int((inner+16)/(min+16)))
@@ -618,7 +617,7 @@ func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
 	// An album's page has no column of the album its songs are on.
 	isAlbumPage := a.route.Peek().page == pageAlbum
 	wide := ui.NewMemo(func() bool {
-		return !isAlbumPage && sz.Get().Width-sidebarWidth > 820
+		return !isAlbumPage && sz.Get().Width-a.pageRailWidth() > 820
 	})
 
 	row := ui.ButtonBase().Key(tr.ID).Style(

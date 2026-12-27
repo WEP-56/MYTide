@@ -84,9 +84,9 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 		return 0
 	}, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.25}})
 
-	showStack := ui.NewMemo(func() bool { return sz.Get().Width-sidebarWidth-2*pagePad >= 620 })
-	showPicks := ui.NewMemo(func() bool { return sz.Get().Width-sidebarWidth-2*pagePad >= 1040 })
-	showDay := ui.NewMemo(func() bool { return sz.Get().Width-sidebarWidth-2*pagePad >= 900 })
+	showStack := ui.NewMemo(func() bool { return sz.Get().Width-a.pageRailWidth()-2*pagePad >= 620 })
+	showPicks := ui.NewMemo(func() bool { return sz.Get().Width-a.pageRailWidth()-2*pagePad >= 1040 })
+	showDay := ui.NewMemo(func() bool { return sz.Get().Width-a.pageRailWidth()-2*pagePad >= 900 })
 
 	card := ui.ButtonBase().Key("daily").Style(
 		sty.Height(dailyHeight), sty.Radius(dailyRadius), sty.TextColor(white),

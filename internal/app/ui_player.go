@@ -33,7 +33,7 @@ func (a *app) scrubber(st *scrubState, track, fill sty.Color, height float32, re
 }
 
 // The stage uses a finer line without shrinking the seek target.
-func (a *app) scrubberTrack(st *scrubState, track, fill sty.Color, height float32, reactive bool, lineWidth float32) ui.Element {
+func (a *app) scrubberTrack(st *scrubState, track, fill sty.Color, height float32, reactive bool, lineWidth float32, accent ...*ui.AnimatedColor) ui.Element {
 	st.init()
 	pl := a.pl
 	hovered := ui.NewSignal(false)
@@ -96,6 +96,9 @@ func (a *app) scrubberTrack(st *scrubState, track, fill sty.Color, height float3
 
 	ui.Effect(func() {
 		thickAnim.Get()
+		if len(accent) > 0 {
+			accent[0].Get()
+		}
 		knobAnim.Get()
 		st.v.Get()
 		a.ps.rev.Get()
@@ -107,6 +110,9 @@ func (a *app) scrubberTrack(st *scrubState, track, fill sty.Color, height float3
 		thick, knob := thickAnim.Peek(), knobAnim.Peek()
 		wave := reactive && a.settings.ProgressWave && !a.lowOverhead() && !p.ReduceMotion()
 		track, fill := p.Theme().Resolve(track), p.Theme().Resolve(fill)
+		if len(accent) > 0 {
+			fill = accent[0].Peek()
+		}
 		at := st.v.Peek()
 		if !st.active {
 			at = pl.Position().Seconds()
@@ -497,8 +503,8 @@ func (a *app) transportDyn(color, dim sty.Color, on func() sty.Color, size float
 // PlayerBar.tsx, accessible over both pages and Now Playing.
 func (a *app) queueDrawer() {
 	c := ui.Current()
-	p, pl := a.pal, a.pl
-	ui.Show(a.queueOpen, func() {
+	p := a.pal
+	ui.Show(func() bool { return a.queueOpen.Get() && (!windowsDock || a.nowPlaying.Get()) }, func() {
 		drawer := ui.Column().Key("queue-drawer").Style(sty.Position(sty.Absolute), sty.Right(16),
 			sty.Top(func() float32 {
 				if a.nowPlaying.Get() {
@@ -516,154 +522,161 @@ func (a *app) queueDrawer() {
 			sty.Radius(32), sty.Overflow(sty.Clip), sty.Background(p.card), sty.BorderWidth(.5), sty.BorderColor(p.hairline),
 			sty.Enter(sty.X(404), sty.Opacity(0)), sty.Exit(sty.X(404), sty.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Snappy}))
 		shadowFloat(drawer, p)
-		drawer.Children(func() {
-			sel := newSongSelection()
-			ui.Dynamic(func() {
-				a.ps.queueRev.Get()
-				a.ps.playing.Get()
-				a.queueTab.Get()
-				order, at := pl.PlayOrder()
-				cur := pl.Current()
-				origin := pl.Origin()
-				if r := pl.Radio(); r != "" {
-					origin = radioLabel(r)
-				}
+		drawer.Children(func() { a.queueContents(false) })
+	})
+}
 
-				ui.Column().Style(sty.Grow(1), sty.MinHeight(0)).Children(func() {
-					// Drawer header.
-					ui.Row().Style(sty.Padding(20, 16, 12, 22), sty.Align(sty.Center), sty.Justify(sty.SpaceBetween), sty.NoShrink(true)).Children(func() {
-						ui.Column().Style(sty.Gap(3), sty.Shrink(1), sty.MinWidth(0)).Children(func() {
-							ui.Text(T("Playback Queue")).Style(sty.FontSize(18), sty.FontWeight(700), sty.SingleLine(true))
-							sub := i18n.Songs(len(order))
-							if origin != "" {
-								sub = Tf("%s · From “%s”", sub, origin)
-							}
-							ui.Text(sub).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
-						})
-						ui.Row().Style(sty.Gap(2), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
-							clearBtn := iconButton(iconTrash, 16, p.muted, T("Clear Upcoming")).Disabled(at >= len(order)-1)
-							if at >= len(order)-1 {
-								clearBtn.Style(ui.LiveOpacity(0.38))
-							}
-							clearBtn.OnClick(func() {
-								if pl.ClearUpcoming() {
-									a.toast.Set(T("Cleared upcoming queue"))
-								}
-							})
-							iconButton(iconX, 17, p.muted, T("Close Queue")).OnClick(func() {
-								a.queueOpen.Set(false)
-							})
-						})
-					})
-					if cur == nil || len(order) == 0 {
-						ui.Column().Style(sty.Grow(1), sty.Align(sty.Center), sty.Justify(sty.Center), sty.Padding(24), sty.Gap(8)).Children(func() {
-							ui.Icon(iconPlaylist).Style(sty.Width(28), sty.Height(28), sty.TextColor(p.faint))
-							ui.Text(T("Nothing in the queue yet")).Style(sty.FontSize(13.5), sty.TextColor(p.muted))
-						})
-						return
+func (a *app) queueContents(docked bool) {
+	p, pl := a.pal, a.pl
+	sel := newSongSelection()
+	ui.Dynamic(func() {
+		a.ps.queueRev.Get()
+		a.ps.playing.Get()
+		a.queueTab.Get()
+		order, at := pl.PlayOrder()
+		cur := pl.Current()
+		origin := pl.Origin()
+		if r := pl.Radio(); r != "" {
+			origin = radioLabel(r)
+		}
+
+		ui.Column().Style(sty.Grow(1), sty.MinHeight(0)).Children(func() {
+			// Drawer header.
+			ui.Row().Style(sty.Padding(20, 16, 12, 22), sty.Align(sty.Center), sty.Justify(sty.SpaceBetween), sty.NoShrink(true)).Children(func() {
+				ui.Column().Style(sty.Gap(3), sty.Shrink(1), sty.MinWidth(0)).Children(func() {
+					if !docked {
+						ui.Text(T("Playback Queue")).Style(sty.FontSize(18), sty.FontWeight(700), sty.SingleLine(true))
 					}
-
-					// Current track card in warm/dynamic tint.
-					ap := a.currentArtPal()
-					curCard := ui.Row().Key("drawer-cur").Style(sty.Margin(0, 14, 12, 14), sty.Padding(12), sty.Gap(12), sty.Radius(24), sty.Align(sty.Center), sty.Background(ap.accent.Alpha(0.22)), sty.NoShrink(true))
-					curCard.Children(func() {
-						cov := a.coverSeeded(cur.Album.ImageURL, cur.Album.ID+cur.Album.Name+cur.Name+cur.ID, 120, 52, 14)
-						shadowSoft(cov, p)
-						ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(2)).Children(func() {
-							ui.Text(T("Now Playing")).Style(sty.FontSize(10.5), sty.FontWeight(700), sty.LetterSpacing(0.6), sty.TextColor(p.muted), sty.SingleLine(true))
-							ui.Text(cur.Name).Style(sty.FontSize(14.5), sty.FontWeight(600), sty.SingleLine(true))
-							ui.Text(cur.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
-						})
-						ui.Box().Style(sty.Padding(0, 4, 0, 0), sty.NoShrink(true)).Children(func() {
-							if pl.Playing() {
-								a.nowPlayingBars()
-							} else {
-								ui.Icon(iconPause).Style(sty.Width(15), sty.Height(15), sty.TextColor(p.muted))
-							}
-						})
-					})
-
-					ui.Row().Key("queue-tabs").Style(sty.Padding(0, 20, 8, 20), sty.Gap(8), sty.NoShrink(true)).Children(func() {
-						for i, label := range []string{T("Pending"), T("Recommended")} {
-							bg, fg := sty.Transparent, p.muted
-							if a.queueTab.Peek() == i {
-								bg, fg = p.card2, p.text
-							}
-							pillButton(nil, label, bg, fg).OnClick(func() {
-								a.queueTab.Set(i)
-								a.drawerList.ScrollTo(0, 0)
-							})
-						}
-					})
-					a.queueSelection(sel)
-					// The former cover wall used the entire queue. Retain that data in
-					// Recommended; Pending contains only tracks after the current one.
-					others := make([]int, 0, len(order))
-					for r := range order {
-						if (a.queueTab.Peek() == 0 && r > at) || (a.queueTab.Peek() == 1 && r != at) {
-							others = append(others, r)
-						}
+					sub := i18n.Songs(len(order))
+					if origin != "" {
+						sub = Tf("%s · From “%s”", sub, origin)
 					}
-					if len(others) == 0 {
-						label := T("No upcoming songs")
-						if a.queueTab.Peek() == 1 {
-							label = T("No recommendations")
-						}
-						ui.Column().Style(sty.Grow(1), sty.Align(sty.Center), sty.Justify(sty.Center), sty.Padding(20)).Children(func() {
-							ui.Text(label).Style(sty.FontSize(13), sty.TextColor(p.faint))
-						})
-						return
-					}
-					queue := pl.Queue()
-
-					ui.List(others, func(r int) int { return order[r] }, func(r int, _ ui.ListRow) {
-						qi := order[r]
-						if qi < 0 || qi >= len(queue) {
-							return
-						}
-						tr := &queue[qi]
-						a.selectSong(sel, r, tr, func() {
-							earlier := r < at
-							row := ui.ButtonBase().Key(qi).Style(sty.Height(56), sty.Padding(0, 10, 0, 10), sty.Gap(12), sty.Radius(16), sty.Align(sty.Center)).
-								FocusRing(false).Label(tr.Name).ContextMenu(a.songItems(tr, ""))
-							hovered := ui.NewSignal(false)
-							row.OnHover(hovered.Set).Style(sty.Hover(sty.Background(p.hover)))
-							if tr.Unavailable {
-								row.Style(ui.LiveOpacity(0.45))
-							}
-							removed := false
-							row.Children(func() {
-								a.coverSeeded(tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 96, 42, 11)
-								ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(2)).Children(func() {
-									titleCol := p.text
-									if earlier {
-										titleCol = p.muted
-									}
-									ui.Text(tr.Name).Style(sty.FontSize(13.5), sty.FontWeight(500), sty.TextColor(titleCol), sty.SingleLine(true))
-									ui.Text(tr.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
-								})
-								ui.Show(hovered, func() {
-									rm := iconButton(iconX, 14, p.muted, T("Remove from Queue")).Style(sty.Width(28), sty.Height(28))
-									rm.OnClick(func() {
-										removed = true
-										pl.RemoveOrder(r)
-									})
-								}, func() {
-									ui.Text(clock(tr.Length())).Style(sty.SingleLine(true), sty.NoShrink(true), sty.FontSize(12), sty.FontFeatures("tnum"), sty.TextColor(p.faint))
-								})
-							})
-							row.OnClick(func() {
-								if !removed && !tr.Unavailable {
-									pl.Jump(qi)
-								}
-							})
-						})
-					}).Key("drawer-list").TrackScroll(a.drawerList).
-						Style(sty.Grow(1), sty.Padding(0, 12, 16, 12), sty.Gap(2))
+					ui.Text(sub).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
 				})
-
+				ui.Row().Style(sty.Gap(2), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
+					clearBtn := iconButton(iconTrash, 16, p.muted, T("Clear Upcoming")).Disabled(at >= len(order)-1)
+					if at >= len(order)-1 {
+						clearBtn.Style(ui.LiveOpacity(0.38))
+					}
+					clearBtn.OnClick(func() {
+						if pl.ClearUpcoming() {
+							a.toast.Set(T("Cleared upcoming queue"))
+						}
+					})
+					if !docked {
+						iconButton(iconX, 17, p.muted, T("Close Queue")).OnClick(func() {
+							a.queueOpen.Set(false)
+						})
+					}
+				})
 			})
+			if cur == nil || len(order) == 0 {
+				ui.Column().Style(sty.Grow(1), sty.Align(sty.Center), sty.Justify(sty.Center), sty.Padding(24), sty.Gap(8)).Children(func() {
+					ui.Icon(iconPlaylist).Style(sty.Width(28), sty.Height(28), sty.TextColor(p.faint))
+					ui.Text(T("Nothing in the queue yet")).Style(sty.FontSize(13.5), sty.TextColor(p.muted))
+				})
+				return
+			}
+
+			// Current track card in warm/dynamic tint.
+			ap := a.currentArtPal()
+			curCard := ui.Row().Key("drawer-cur").Style(sty.Margin(0, 14, 12, 14), sty.Padding(12), sty.Gap(12), sty.Radius(24), sty.Align(sty.Center), sty.Background(ap.accent.Alpha(0.22)), sty.NoShrink(true))
+			curCard.Children(func() {
+				cov := a.coverSeeded(cur.Album.ImageURL, cur.Album.ID+cur.Album.Name+cur.Name+cur.ID, 120, 52, 14)
+				shadowSoft(cov, p)
+				ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(2)).Children(func() {
+					ui.Text(T("Now Playing")).Style(sty.FontSize(10.5), sty.FontWeight(700), sty.LetterSpacing(0.6), sty.TextColor(p.muted), sty.SingleLine(true))
+					ui.Text(cur.Name).Style(sty.FontSize(14.5), sty.FontWeight(600), sty.SingleLine(true))
+					ui.Text(cur.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
+				})
+				ui.Box().Style(sty.Padding(0, 4, 0, 0), sty.NoShrink(true)).Children(func() {
+					if pl.Playing() {
+						a.nowPlayingBars()
+					} else {
+						ui.Icon(iconPause).Style(sty.Width(15), sty.Height(15), sty.TextColor(p.muted))
+					}
+				})
+			})
+
+			ui.Row().Key("queue-tabs").Style(sty.Padding(0, 20, 8, 20), sty.Gap(8), sty.NoShrink(true)).Children(func() {
+				for i, label := range []string{T("Pending"), T("Recommended")} {
+					bg, fg := sty.Transparent, p.muted
+					if a.queueTab.Peek() == i {
+						bg, fg = p.card2, p.text
+					}
+					pillButton(nil, label, bg, fg).OnClick(func() {
+						a.queueTab.Set(i)
+						a.drawerList.ScrollTo(0, 0)
+					})
+				}
+			})
+			a.queueSelection(sel)
+			// The former cover wall used the entire queue. Retain that data in
+			// Recommended; Pending contains only tracks after the current one.
+			others := make([]int, 0, len(order))
+			for r := range order {
+				if (a.queueTab.Peek() == 0 && r > at) || (a.queueTab.Peek() == 1 && r != at) {
+					others = append(others, r)
+				}
+			}
+			if len(others) == 0 {
+				label := T("No upcoming songs")
+				if a.queueTab.Peek() == 1 {
+					label = T("No recommendations")
+				}
+				ui.Column().Style(sty.Grow(1), sty.Align(sty.Center), sty.Justify(sty.Center), sty.Padding(20)).Children(func() {
+					ui.Text(label).Style(sty.FontSize(13), sty.TextColor(p.faint))
+				})
+				return
+			}
+			queue := pl.Queue()
+
+			ui.List(others, func(r int) int { return order[r] }, func(r int, _ ui.ListRow) {
+				qi := order[r]
+				if qi < 0 || qi >= len(queue) {
+					return
+				}
+				tr := &queue[qi]
+				a.selectSong(sel, r, tr, func() {
+					earlier := r < at
+					row := ui.ButtonBase().Key(qi).Style(sty.Height(56), sty.Padding(0, 10, 0, 10), sty.Gap(12), sty.Radius(16), sty.Align(sty.Center)).
+						FocusRing(false).Label(tr.Name).ContextMenu(a.songItems(tr, ""))
+					hovered := ui.NewSignal(false)
+					row.OnHover(hovered.Set).Style(sty.Hover(sty.Background(p.hover)))
+					if tr.Unavailable {
+						row.Style(ui.LiveOpacity(0.45))
+					}
+					removed := false
+					row.Children(func() {
+						a.coverSeeded(tr.Album.ImageURL, tr.Album.ID+tr.Album.Name+tr.Name+tr.ID, 96, 42, 11)
+						ui.Column().Style(sty.Grow(1), sty.MinWidth(0), sty.Gap(2)).Children(func() {
+							titleCol := p.text
+							if earlier {
+								titleCol = p.muted
+							}
+							ui.Text(tr.Name).Style(sty.FontSize(13.5), sty.FontWeight(500), sty.TextColor(titleCol), sty.SingleLine(true))
+							ui.Text(tr.ArtistNames()).Style(sty.FontSize(12), sty.TextColor(p.muted), sty.SingleLine(true))
+						})
+						ui.Show(hovered, func() {
+							rm := iconButton(iconX, 14, p.muted, T("Remove from Queue")).Style(sty.Width(28), sty.Height(28))
+							rm.OnClick(func() {
+								removed = true
+								pl.RemoveOrder(r)
+							})
+						}, func() {
+							ui.Text(clock(tr.Length())).Style(sty.SingleLine(true), sty.NoShrink(true), sty.FontSize(12), sty.FontFeatures("tnum"), sty.TextColor(p.faint))
+						})
+					})
+					row.OnClick(func() {
+						if !removed && !tr.Unavailable {
+							pl.Jump(qi)
+						}
+					})
+				})
+			}).Key("drawer-list").TrackScroll(a.drawerList).
+				Style(sty.Grow(1), sty.Padding(0, 12, 16, 12), sty.Gap(2))
 		})
+
 	})
 }
 

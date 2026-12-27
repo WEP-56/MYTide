@@ -184,6 +184,7 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	windowWidth  func() float32
 	structureRev *ui.Signal[int]
 	win          *mygo.Window
 	notch        *notch
@@ -301,6 +302,7 @@ type app struct {
 	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
 
 	navCollapsed *ui.Signal[bool]
+	dockLyrics   *ui.Signal[bool]
 	queueOpen    *ui.Signal[bool]
 	drawerList   *ui.ScrollState
 	homeMood     *ui.Signal[string]
@@ -366,6 +368,7 @@ func newApp() *app {
 		mobileNav:       ui.NewSignal(false),
 		mobileSources:   ui.NewSignal(false),
 		navCollapsed:    ui.NewSignal(false),
+		dockLyrics:      ui.NewSignal(false),
 		queueOpen:       ui.NewSignal(false),
 		drawerList:      ui.NewScrollState(),
 		homeMood:        ui.NewSignal(""),

@@ -741,8 +741,7 @@ func boolTo(on bool) float32 {
 
 // settingColumns is how many of a plugin's settings fit side by side in its card.
 func (a *app) settingColumns() int {
-	w := ui.Current().Size().Get().Width
-	inner := w - sidebarWidth - 2*pagePad - (16 + pluginTileSize + 12) - 16
+	inner := a.pageWidth() - 2*pagePad - (16 + pluginTileSize + 12) - 16
 	if inner >= 2*320+24 {
 		return 2
 	}

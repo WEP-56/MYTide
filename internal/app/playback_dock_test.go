@@ -119,3 +119,59 @@ func TestDockCoverChange(t *testing.T) {
 		}
 	}
 }
+
+func TestDockSlide(t *testing.T) {
+	if !windowsDock {
+		t.Skip()
+	}
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	tt := ui.NewTester(a.view, 980, 740)
+	defer tt.Close()
+	settled(tt)
+	toggle := func() {
+		t.Helper()
+		if err := tt.Click(T("Playback Queue")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	position := func(ms int) ui.Rect {
+		t.Helper()
+		tt.Advance(time.Duration(ms) * time.Millisecond)
+		tt.Frame()
+		r, ok := tt.Find(T("Close"))
+		if !ok {
+			t.Fatal("missing panel")
+		}
+		return r
+	}
+	toggle()
+	rising := position(100)
+	open := position(400)
+	if rising.X != open.X || rising.Y <= open.Y || rising.Y >= 740-dockHeight {
+		t.Fatalf("opening %v -> %v", rising, open)
+	}
+	img := tt.Image()
+	bar := img.At(500, 700)
+	for _, x := range []int{654, 969} {
+		if img.At(x, 666) != bar || img.At(x, 658) == bar {
+			t.Errorf("unexpected join at x=%d", x)
+		}
+	}
+	toggle()
+	falling := position(120)
+	if falling.X != open.X || falling.Y <= open.Y {
+		t.Fatalf("closing %v -> %v", open, falling)
+	}
+	toggle()
+	if again := position(100); again.Y >= falling.Y || again.X != open.X {
+		t.Errorf("reversing %v -> %v", falling, again)
+	}
+	settled(tt)
+	toggle()
+	settled(tt)
+	if _, ok := tt.Find(T("Close")); ok {
+		t.Error("panel still mounted")
+	}
+}

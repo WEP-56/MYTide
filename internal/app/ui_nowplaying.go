@@ -714,6 +714,10 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 	// Scroll active line to a third of the way down when cur changes.
 	scrollToCur := func(cur int) bool {
 		box := scroll.Bounds()
+		if st.dock != nil {
+			// Match the line's layout coordinates, excluding the panel's slide.
+			box = scroll.LayoutBounds()
+		}
 		if box.H <= 0 {
 			return false
 		}

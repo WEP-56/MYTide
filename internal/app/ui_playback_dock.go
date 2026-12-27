@@ -111,27 +111,83 @@ func (a *app) pageRailWidth() float32 {
 }
 
 func (a *app) dockPanel(d *playbackDock) {
-	ui.Show(a.dockOpen, func() {
-		ui.Column().Key("playback-panel").Style(sty.Position(sty.Absolute), sty.Top(topBar), sty.Bottom(dockHeight), sty.Right(dockGap), sty.Width(a.dockWidth), sty.Overflow(sty.Clip), sty.Radius(dockRadius, dockRadius, 0, 0), sty.Background(d.bg.Get),
-			sty.Enter(sty.X(36), sty.Opacity(0)), sty.Exit(sty.X(36), sty.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Snappy})).Children(func() {
-			ui.Row().Style(sty.Padding(12, 12, 6, 22), sty.Gap(20), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
-				for i, label := range []string{T("Lyrics"), T("Queue")} {
-					selected := func() bool { return a.queueOpen.Get() == (i == 1) }
-					ui.ButtonBase().Label(label).Style(sty.Height(38), sty.Direction(sty.Vertical), sty.Justify(sty.Center), sty.Gap(6)).OnClick(func() { a.setDock(i == 0, i == 1) }).Children(func() {
-						ui.Text(label).Style(sty.FontSize(15), sty.FontWeight(600), sty.TextColor(func() sty.Color {
-							if selected() {
-								return a.pal.text
-							}
-							return a.pal.muted
-						}))
-						ui.Box().Style(sty.Width(24), sty.Height(3), sty.Radius(2), sty.Background(d.accent.Get), sty.Invisible(func() bool { return !selected() }))
+	c := ui.Current()
+	height := func() float32 { return max(0, c.Size().Get().Height-topBar()-dockHeight) }
+	progress := ui.NewAnimated(b2f(ui.Untrack(a.dockOpen)), ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.EaseOut})
+	// Keep the outgoing tab mounted until it has slipped behind the player.
+	queue := ui.NewSignal(a.queueOpen.Peek()).OwnedWrite()
+	ui.Watch(func() [2]bool { return [2]bool{a.dockOpen(), a.queueOpen.Get()} }, func(next, prev [2]bool) {
+		if next[0] {
+			queue.Set(next[1])
+		}
+		if next[0] == prev[0] {
+			return
+		}
+		if next[0] {
+			progress.Set(1)
+		} else {
+			progress.Animate(0, ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseInOut})
+		}
+	})
+	ui.Show(func() bool { return a.dockOpen() || progress.Get() > 0 }, func() {
+		// Clip the moving surface at the bar, leaving its controls operable.
+		ui.Box().Key("dock-viewport").PassThrough(true).Style(sty.Position(sty.Absolute), sty.Top(topBar), sty.Bottom(dockHeight), sty.Right(0), sty.Width(func() float32 { return a.dockWidth() + 2*dockGap }), sty.Overflow(sty.Clip)).Children(func() {
+			ui.Column().Key("playback-panel").Style(sty.Position(sty.Absolute), sty.Top(0), sty.Bottom(0), sty.Right(dockGap), sty.Left(dockGap), sty.Overflow(sty.Clip), sty.Radius(dockRadius, dockRadius, 0, 0), sty.Background(d.bg.Get),
+				ui.LivePose(func() sty.Transform { return sty.Transform{Y: height() * (1 - progress.Get())} })).Children(func() {
+				ui.Row().Style(sty.Padding(12, 12, 6, 22), sty.Gap(20), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
+					for i, label := range []string{T("Lyrics"), T("Queue")} {
+						selected := func() bool { return queue.Get() == (i == 1) }
+						ui.ButtonBase().Label(label).Style(sty.Height(38), sty.Direction(sty.Vertical), sty.Justify(sty.Center), sty.Gap(6)).OnClick(func() { a.setDock(i == 0, i == 1) }).Children(func() {
+							ui.Text(label).Style(sty.FontSize(15), sty.FontWeight(600), sty.TextColor(func() sty.Color {
+								if selected() {
+									return a.pal.text
+								}
+								return a.pal.muted
+							}))
+							ui.Box().Style(sty.Width(24), sty.Height(3), sty.Radius(2), sty.Background(d.accent.Get), sty.Invisible(func() bool { return !selected() }))
+						})
+					}
+					ui.Box().Style(sty.Grow(1))
+					iconButton(iconX, 17, a.pal.muted, T("Close")).OnClick(func() { a.setDock(false, false) })
+				})
+				ui.DynamicOn(queue.Get, func(showQueue bool) {
+					ui.Column().Style(sty.Grow(1), sty.MinHeight(0), sty.Enter(sty.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}})).Children(func() {
+						if showQueue {
+							a.queueContents(true)
+						} else {
+							a.dockLines(d)
+						}
 					})
-				}
-				ui.Box().Style(sty.Grow(1))
-				iconButton(iconX, 17, a.pal.muted, T("Close")).OnClick(func() { a.setDock(false, false) })
+				})
 			})
-			ui.Show(a.queueOpen, func() { a.queueContents(true) }, func() { a.dockLines(d) })
+			d.dockFlares(progress, height)
 		})
+	})
+}
+
+// Draw the two concave quarter circles at the fixed join, outside the
+// translated panel. Shrink them as the panel disappears into the bar.
+func (d *playbackDock) dockFlares(progress *ui.Animated, height func() float32) {
+	edge := ui.Box().PassThrough(true).Style(sty.Position(sty.Absolute), sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Height(dockGap))
+	ui.Effect(func() { progress.Get(); d.bg.Get(); height(); edge.Repaint() })
+	edge.Draw(func(p *ui.Painter, r ui.Rect) {
+		const k = .55228475
+		radius := min(dockGap*progress.Peek(), height()*progress.Peek()-dockRadius)
+		if radius <= 0 {
+			return
+		}
+		y := r.Y + r.H
+		var path ui.Path
+		for _, dir := range []float32{-1, 1} {
+			x := r.X + dockGap
+			if dir > 0 {
+				x = r.X + r.W - dockGap
+			}
+			path.MoveTo(x, y-radius)
+			path.CubeTo(x, y-radius*(1-k), x+dir*radius*(1-k), y, x+dir*radius, y)
+			path.LineTo(x, y).Close()
+		}
+		p.FillPath(&path, d.bg.Peek())
 	})
 }
 

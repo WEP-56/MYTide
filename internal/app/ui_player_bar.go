@@ -213,10 +213,18 @@ func (a *app) playerBar(d *playbackDock) {
 					})
 				})
 			})
+			prev, next, playSize := iconPrev, iconNext, float32(22)
+			if d != nil {
+				prev, next, playSize = dockPrev, dockNext, 18
+			}
 			button := func(key string, icon func() *ui.SVG, label string, color func() sty.Color, action func()) {
 				slot(key, func(e ui.Element) {
 					e.Children(func() {
-						iconButtonDyn(icon, 18, color, func() string {
+						size := float32(18)
+						if d != nil {
+							size = 16
+						}
+						iconButtonDyn(icon, size, color, func() string {
 							if key == "lyrics" {
 								if tr := a.ps.track.Get(); tr != nil && tr.ShowID != "" {
 									return T("About This Episode")
@@ -233,14 +241,14 @@ func (a *app) playerBar(d *playbackDock) {
 				}
 				return p.muted
 			}, pl.ToggleShuffle)
-			button("prev", func() *ui.SVG { return iconPrev }, T("Previous"), func() sty.Color { return p.muted }, pl.Prev)
+			button("prev", func() *ui.SVG { return prev }, T("Previous"), func() sty.Color { return p.muted }, pl.Prev)
 			slot("play", func(e ui.Element) {
 				e.Children(func() {
-					b := playButton(a.ps.playing.Get, 22, p.text).Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Radius(999), sty.Background(playBG), sty.TextColor(func() sty.Color { return readableOn(c.Theme().Resolve(playBG())) })).OnClick(pl.TogglePlay)
+					b := playButton(a.ps.playing.Get, playSize, p.text).Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Radius(999), sty.Background(playBG), sty.TextColor(func() sty.Color { return readableOn(c.Theme().Resolve(playBG())) })).OnClick(pl.TogglePlay)
 					shadowLift(b, p)
 				})
 			})
-			button("next", func() *ui.SVG { return iconNext }, T("Next"), func() sty.Color { return p.muted }, pl.Next)
+			button("next", func() *ui.SVG { return next }, T("Next"), func() sty.Color { return p.muted }, pl.Next)
 			button("repeat", func() *ui.SVG {
 				if a.ps.repeat.Get() == player.RepeatOne {
 					return iconRepeat1
@@ -289,7 +297,7 @@ func (a *app) playerBar(d *playbackDock) {
 			slot("slider", func(e ui.Element) {
 				e.Children(func() {
 					if d != nil {
-						a.inlineVolumeBar(p.text, p.muted.Alpha(.28), 72)
+						a.inlineVolumeBar(p.text, p.muted.Alpha(.28), 78)
 					} else {
 						a.inlineVolumeBar(p.deep, p.card2, 72)
 					}

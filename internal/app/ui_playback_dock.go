@@ -12,39 +12,50 @@ import (
 
 const windowsDock = runtime.GOOS == "windows"
 const dockHeight = 72
+const dockRadius = 22
+const dockGap = 12
+
+const dockSkipPath = `<path d="M4 5.2c0-.9 1-1.4 1.8-.9l10 6.8c.7.4.7 1.4 0 1.8l-10 6.8c-.8.5-1.8 0-1.8-.9zM18 4h2.5v16H18z"/>`
+
+var (
+	dockNext = fillIcon(dockSkipPath)
+	dockPrev = fillIcon(`<g transform="matrix(-1 0 0 1 24 0)">` + dockSkipPath + `</g>`)
+)
 
 // The dock spans the whole window, including the navigation rail.
 func dockLayout(w float32) barLayout {
 	l := barLayout{slots: map[string]barSlot{}}
 	put := func(k string, x, y, width, height float32) { l.slots[k] = barSlot{x, y, width, height, true} }
-	pad, step, progress, info := float32(14), float32(38), float32(232), float32(156)
+	pad, transport, info := float32(14), float32(250), float32(164)
 	if w >= 1080 {
 		l.mode = 2
-		pad, step, progress, info = 26, 52, min(358, w*.265), min(250, w*.18)
+		pad, transport, info = 24, min(368, w*.30), 188
 	} else if w >= 840 {
 		l.mode = 1
-		pad, step, progress, info = 20, 44, 264, 182
+		pad, transport, info = 19, 292, 176
 	}
-	put("prev", pad, 8, 32, 32)
-	put("play", pad+step, 9, 50, 30)
-	put("next", pad+step*2+18, 8, 32, 32)
-	put("shuffle", pad+step*3+18, 8, 32, 32)
-	put("repeat", pad+step*4+18, 8, 32, 32)
-	put("progress", pad, 43, progress, 20)
-	x := pad + progress + 12 + float32(l.mode)*10
+	// Playback and mode controls anchor opposite ends of the seek row.
+	end := pad + transport
+	put("play", pad, 8, 52, 30)
+	put("next", pad+54, 7, 32, 32)
+	put("shuffle", end-68, 7, 32, 32)
+	put("repeat", end-32, 7, 32, 32)
+	put("prev", pad, 39, 30, 28)
+	put("progress", pad+30, 43, transport-30, 20)
+	x := end + 18
 	put("volume", x, 19, 34, 34)
 	if l.mode > 0 {
-		put("slider", x+36, 25, 72, 22)
+		put("slider", x+36, 25, 78, 22)
 	}
 	right := w - pad - info
 	put("info", right, 12, info, 48)
 	for i, key := range []string{"like", "queue", "lyrics"} {
-		put(key, right-8-float32(i+1)*step, 19, 34, 34)
+		put(key, right-36*float32(i+1), 19, 34, 34)
 	}
 	return l
 }
 
-type playbackDock struct{ bg, accent *ui.AnimatedColor }
+type playbackDock struct{ bg, accent, frame, page *ui.AnimatedColor }
 
 func (a *app) newPlaybackDock() *playbackDock {
 	c := ui.Current()
@@ -58,6 +69,16 @@ func (a *app) newPlaybackDock() *playbackDock {
 	})
 	fade := ui.Animation{Duration: 600 * time.Millisecond, Ease: ui.EaseInOut}
 	return &playbackDock{
+		// The frame carries more of the cover hue than the reading surface.
+		frame: ui.AnimateColorTo(func() sty.Color {
+			if c.Theme().Dark {
+				return sty.Hex("#0c0d10").MixOklab(tint.Get(), .14)
+			}
+			return white.MixOklab(tint.Get(), .12)
+		}, fade),
+		page: ui.AnimateColorTo(func() sty.Color {
+			return c.Theme().Resolve(a.pal.bg).MixOklab(tint.Get(), .05)
+		}, fade),
 		bg: ui.AnimateColorTo(func() sty.Color {
 			if c.Theme().Dark {
 				return tint.Get().MixOklab(sty.Hex("#101114"), .74)
@@ -77,8 +98,8 @@ func (a *app) dockOpen() bool             { return a.queueOpen.Get() || a.dockLy
 func (a *app) setDock(lyrics, queue bool) { a.dockLyrics.Set(lyrics); a.queueOpen.Set(queue) }
 func (a *app) dockWidth() float32         { return min(384, max(312, a.windowWidth()*.27)) }
 func (a *app) dockInset() float32 {
-	if a.dockOpen() && a.windowWidth()-a.sideWidth()-a.dockWidth()-24 >= 520 {
-		return a.dockWidth() + 24
+	if a.dockOpen() && a.windowWidth()-a.sideWidth()-a.dockWidth()-2*dockGap >= 520 {
+		return a.dockWidth() + 2*dockGap
 	}
 	return 0
 }
@@ -91,7 +112,7 @@ func (a *app) pageRailWidth() float32 {
 
 func (a *app) dockPanel(d *playbackDock) {
 	ui.Show(a.dockOpen, func() {
-		ui.Column().Key("playback-panel").Style(sty.Position(sty.Absolute), sty.Top(topBar()+10), sty.Bottom(dockHeight), sty.Right(12), sty.Width(a.dockWidth), sty.Overflow(sty.Clip), sty.Radius(23, 23, 0, 0), sty.Background(d.bg.Get),
+		ui.Column().Key("playback-panel").Style(sty.Position(sty.Absolute), sty.Top(topBar), sty.Bottom(dockHeight), sty.Right(dockGap), sty.Width(a.dockWidth), sty.Overflow(sty.Clip), sty.Radius(dockRadius, dockRadius, 0, 0), sty.Background(d.bg.Get),
 			sty.Enter(sty.X(36), sty.Opacity(0)), sty.Exit(sty.X(36), sty.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Snappy})).Children(func() {
 			ui.Row().Style(sty.Padding(12, 12, 6, 22), sty.Gap(20), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
 				for i, label := range []string{T("Lyrics"), T("Queue")} {

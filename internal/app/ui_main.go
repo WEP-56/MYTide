@@ -57,12 +57,21 @@ func (a *app) viewBody() {
 	a.shortcuts()
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() { a.nowPlaying.Set(false); a.queueOpen.Set(false); ui.Flush(); a.searchBox.Focus() })
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.openSettings)
+	var dock *playbackDock
+	frame := func() sty.Color { return a.pal.sidebar }
+	page := func() sty.Color { return a.pal.bg }
+	var rightRadius float32
+	if windowsDock {
+		dock = a.newPlaybackDock()
+		frame, page = dock.frame.Get, dock.page.Get
+		rightRadius = dockRadius
+	}
 	vibrancy := c.Vibrancy()
 	c.Root().Style(sty.Background(func() sty.Color {
 		if vibrancy.Get() {
 			return sty.Transparent
 		}
-		return a.pal.sidebar
+		return frame()
 	}))
 	npOpen := ui.NewMemo(func() bool { return a.nowPlaying.Get() && a.ps.track.Get() != nil })
 	ui.Watch(npOpen.Get, func(open, _ bool) { a.syncNPButtons(open) })
@@ -70,16 +79,12 @@ func (a *app) viewBody() {
 	root := ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill))
 	ui.Show(func() bool { return !c.FocusTakesText() }, func() { ui.Shortcut(0, ui.KeySpace, a.pl.TogglePlay) })
 	root.Children(func() {
-		ui.Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Stretch), sty.Background(a.pal.sidebar)).Children(func() {
+		ui.Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Stretch), sty.Background(frame)).Children(func() {
 			ui.Show(func() bool { return !covered.Get() }, func() {
 				a.titleBar()
-				var dock *playbackDock
-				if windowsDock {
-					dock = a.newPlaybackDock()
-				}
 				ui.Row().Style(sty.Grow(1), sty.MinHeight(0), sty.Align(sty.Stretch)).Children(func() {
 					ui.Column().Key("sidebar").Style(sty.Width(a.sideWidth), sty.NoShrink(true)).Children(func() { a.sidebar() })
-					main := ui.Box().Key("main").Style(sty.Grow(1), sty.MinWidth(0), sty.Radius(22, 0, 0, 0), sty.Overflow(sty.Clip), sty.Background(a.pal.bg))
+					main := ui.Box().Key("main").Style(sty.Grow(1), sty.MinWidth(0), sty.Radius(dockRadius, rightRadius, 0, 0), sty.Overflow(sty.Clip), sty.Background(page))
 					shadowSoft(main, a.pal)
 					main.Children(func() {
 						a.content()

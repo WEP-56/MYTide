@@ -12,6 +12,10 @@ import (
 func TestDockLayout(t *testing.T) {
 	for _, w := range []float32{720, 839, 840, 1079, 1080, 1440, 2560} {
 		l := dockLayout(w)
+		play, prev, seek := l.slots["play"], l.slots["prev"], l.slots["progress"]
+		if play.x != prev.x || prev.y+prev.h/2 != seek.y+seek.h/2 || play.y+play.h > prev.y || l.slots["next"].x >= l.slots["shuffle"].x {
+			t.Errorf("%v: expected two aligned transport rows", w)
+		}
 		for key, r := range l.slots {
 			if r.x < 0 || r.y < 0 || r.x+r.w > w || r.y+r.h > dockHeight {
 				t.Errorf("%v %s outside dock", w, key)
@@ -86,21 +90,32 @@ func TestDockCoverChange(t *testing.T) {
 	a.dockLyrics.Set(true)
 	tt := ui.NewTester(a.view, 1250, 740)
 	defer tt.Close()
-	tt.SetDark(true)
-	sample := func() [3]uint32 {
-		settled(tt)
-		settled(tt)
-		img := tt.Image()
-		r, g, b, _ := img.At(600, 700).RGBA()
-		x, y, z, _ := img.At(930, 200).RGBA()
-		if r != x || g != y || b != z {
-			t.Fatal("panel and dock colors differ")
+	for _, dark := range []bool{true, false} {
+		tt.SetDark(dark)
+		sample := func() [3][3]uint32 {
+			settled(tt)
+			settled(tt)
+			img := tt.Image()
+			r, g, b, _ := img.At(600, 700).RGBA()
+			x, y, z, _ := img.At(930, 200).RGBA()
+			if r != x || g != y || b != z {
+				t.Fatal("panel and dock colors differ")
+			}
+			fr, fg, fb, _ := img.At(150, 400).RGBA()
+			pr, pg, pb, _ := img.At(500, 400).RGBA()
+			return [3][3]uint32{{r, g, b}, {fr, fg, fb}, {pr, pg, pb}}
 		}
-		return [3]uint32{r, g, b}
-	}
-	first := sample()
-	a.pl.Cue(tracks[1:])
-	if sample() == first {
-		t.Fatal("dock did not follow new artwork")
+		first := sample()
+		if dark {
+			a.pl.Cue(tracks[1:])
+		} else {
+			a.pl.Cue(tracks)
+		}
+		next := sample()
+		for i, name := range []string{"dock", "frame", "page"} {
+			if next[i] == first[i] {
+				t.Errorf("%s did not follow new artwork (dark=%t)", name, dark)
+			}
+		}
 	}
 }

@@ -1,5 +1,12 @@
 # MYTide changes
 
+## 0.6.2 — Windows playback controls and lyrics sidebar
+
+- Use a full-width playback bar with three layouts for different window widths.
+- Follow lyrics, seek to a line, or manage the queue in a collapsible sidebar while browsing.
+- Tint the Windows frame, main content, sidebar and playback bar from the current cover in both light and dark themes.
+- See [release notes](docs/releases/v0.6.2.md).
+
 ## 0.6.1 — Desktop components and Music Island sizing
 
 - Move desktop lyrics, the Windows Music Island and wallpaper, and the macOS notch player to Components in the app menu.

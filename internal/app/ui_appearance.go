@@ -50,6 +50,9 @@ func (a *app) appearanceTheme() {
 				a.changed()
 			})
 		})
+		if windowsDock && !mobileShell {
+			a.windowGlassControls()
+		}
 	})
 }
 

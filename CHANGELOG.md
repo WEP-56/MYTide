@@ -1,5 +1,12 @@
 # MYTide changes
 
+## 0.6.3 — Windows transparency and desktop title bar
+
+- Toggle Windows Acrylic in Appearance and adjust transparency separately for the frame, main content, lyrics and queue panel, and player bar.
+- Reduce cover tint by default when transparency is active and let listeners adjust its strength.
+- Update the desktop wordmark for light and dark themes and give the search field a soft inset shadow.
+- See [release notes](docs/releases/v0.6.3.md).
+
 ## 0.6.2 — Windows playback controls and lyrics sidebar
 
 - Use a full-width playback bar with three layouts for different window widths.

@@ -61,12 +61,12 @@ func (a *app) viewBody() {
 	frame := func() sty.Color { return a.pal.sidebar }
 	page := func() sty.Color { return a.pal.bg }
 	var rightRadius float32
+	vibrancy := c.Vibrancy()
 	if windowsDock {
 		dock = a.newPlaybackDock()
-		frame, page = dock.frame.Get, dock.page.Get
+		frame, page = dock.frame, dock.page
 		rightRadius = dockRadius
 	}
-	vibrancy := c.Vibrancy()
 	c.Root().Style(sty.Background(func() sty.Color {
 		if vibrancy.Get() {
 			return sty.Transparent
@@ -156,10 +156,7 @@ func (a *app) titleBar() {
 	bar := ui.Row().Key("title-bar").Style(sty.Height(topBar), sty.NoShrink(true), sty.Gap(6), sty.Align(sty.Center),
 		sty.PaddingLeft(func() float32 { return max(16, c.TitleBar().Get().Left+14) }), sty.PaddingRight(func() float32 { return max(16, c.TitleBar().Get().Right+10) })).DragWindow()
 	bar.Children(func() {
-		ui.Row().Style(sty.Gap(9), sty.Margin(0, 8, 0, 0), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
-			tideLogo(22)
-			ui.Text("MYTide").Style(sty.FontSize(13.5), sty.FontWeight(600), sty.TextColor(p.text), sty.SingleLine(true))
-		})
+		ui.Icon(tideWordmark).Label("MYTide").Style(sty.Width(86), sty.Height(23), sty.TextColor(p.text), sty.Margin(0, 8, 0, 0), sty.NoShrink(true))
 		a.sourceSwitcher()
 		back := func() bool { a.historyRev.Get(); return len(a.history) > 0 || a.nowPlaying.Get() }
 		forward := func() bool { a.historyRev.Get(); return len(a.forward) > 0 }

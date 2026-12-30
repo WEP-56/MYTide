@@ -55,7 +55,11 @@ func dockLayout(w float32) barLayout {
 	return l
 }
 
-type playbackDock struct{ bg, accent, frame, page *ui.AnimatedColor }
+type playbackDock struct {
+	frame, page, bar func() sty.Color
+	panel            *ui.Memo[sty.Color]
+	accent           *ui.AnimatedColor
+}
 
 func (a *app) newPlaybackDock() *playbackDock {
 	c := ui.Current()
@@ -67,29 +71,43 @@ func (a *app) newPlaybackDock() *playbackDock {
 		}
 		return c.Theme().Resolve(a.pal.tint)
 	})
+	vibrancy := c.Vibrancy()
+	glass := ui.NewMemo(func() windowGlass {
+		a.glassRev.Get()
+		g := a.settings.WindowGlass
+		if !vibrancy.Get() || !g.Enabled {
+			return windowGlass{Tint: 100}
+		}
+		return g
+	})
+	strength := func() float32 { return float32(clampPercent(glass.Get().Tint)) / 100 }
 	fade := ui.Animation{Duration: 600 * time.Millisecond, Ease: ui.EaseInOut}
+	frame := ui.AnimateColorTo(func() sty.Color {
+		if c.Theme().Dark {
+			return sty.Hex("#0c0d10").MixOklab(tint.Get(), .14*strength())
+		}
+		return white.MixOklab(tint.Get(), .12*strength())
+	}, fade)
+	page := ui.AnimateColorTo(func() sty.Color {
+		return c.Theme().Resolve(a.pal.bg).MixOklab(tint.Get(), .05*strength())
+	}, fade)
+	bg := ui.AnimateColorTo(func() sty.Color {
+		if c.Theme().Dark {
+			return sty.Hex("#101114").MixOklab(tint.Get(), .26*strength())
+		}
+		return sty.Hex("#fafafa").MixOklab(tint.Get(), .16*strength())
+	}, fade)
 	return &playbackDock{
-		// The frame carries more of the cover hue than the reading surface.
-		frame: ui.AnimateColorTo(func() sty.Color {
-			if c.Theme().Dark {
-				return sty.Hex("#0c0d10").MixOklab(tint.Get(), .14)
-			}
-			return white.MixOklab(tint.Get(), .12)
-		}, fade),
-		page: ui.AnimateColorTo(func() sty.Color {
-			return c.Theme().Resolve(a.pal.bg).MixOklab(tint.Get(), .05)
-		}, fade),
-		bg: ui.AnimateColorTo(func() sty.Color {
-			if c.Theme().Dark {
-				return tint.Get().MixOklab(sty.Hex("#101114"), .74)
-			}
-			return tint.Get().MixOklab(sty.Hex("#fafafa"), .84)
-		}, fade),
+		frame: func() sty.Color { return glassColor(frame.Get(), glass.Get().Frame) },
+		page:  func() sty.Color { return glassColor(page.Get(), glass.Get().Page) },
+		bar:   func() sty.Color { return glassColor(bg.Get(), glass.Get().Bar) },
+		panel: ui.NewMemo(func() sty.Color { return glassColor(bg.Get(), glass.Get().Panel) }),
 		accent: ui.AnimateColorTo(func() sty.Color {
+			color := c.Theme().Resolve(a.pal.tint).MixOklab(tint.Get(), strength())
 			if c.Theme().Dark {
-				return tint.Get().MixOklab(white, .57)
+				return color.MixOklab(white, .57)
 			}
-			return tint.Get().MixOklab(sty.Hex("#101114"), .57)
+			return color.MixOklab(sty.Hex("#101114"), .57)
 		}, fade),
 	}
 }
@@ -132,7 +150,7 @@ func (a *app) dockPanel(d *playbackDock) {
 	ui.Show(func() bool { return a.dockOpen() || progress.Get() > 0 }, func() {
 		// Clip the moving surface at the bar, leaving its controls operable.
 		ui.Box().Key("dock-viewport").PassThrough(true).Style(sty.Position(sty.Absolute), sty.Top(topBar), sty.Bottom(dockHeight), sty.Right(0), sty.Width(func() float32 { return a.dockWidth() + 2*dockGap }), sty.Overflow(sty.Clip)).Children(func() {
-			ui.Column().Key("playback-panel").Style(sty.Position(sty.Absolute), sty.Top(0), sty.Bottom(0), sty.Right(dockGap), sty.Left(dockGap), sty.Overflow(sty.Clip), sty.Radius(dockRadius, dockRadius, 0, 0), sty.Background(d.bg.Get),
+			ui.Column().Key("playback-panel").Style(sty.Position(sty.Absolute), sty.Top(0), sty.Bottom(0), sty.Right(dockGap), sty.Left(dockGap), sty.Overflow(sty.Clip), sty.Radius(dockRadius, dockRadius, 0, 0), sty.Background(d.panel.Get),
 				ui.LivePose(func() sty.Transform { return sty.Transform{Y: height() * (1 - progress.Get())} })).Children(func() {
 				ui.Row().Style(sty.Padding(12, 12, 6, 22), sty.Gap(20), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
 					for i, label := range []string{T("Lyrics"), T("Queue")} {
@@ -169,7 +187,7 @@ func (a *app) dockPanel(d *playbackDock) {
 // translated panel. Shrink them as the panel disappears into the bar.
 func (d *playbackDock) dockFlares(progress *ui.Animated, height func() float32) {
 	edge := ui.Box().PassThrough(true).Style(sty.Position(sty.Absolute), sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Height(dockGap))
-	ui.Effect(func() { progress.Get(); d.bg.Get(); height(); edge.Repaint() })
+	ui.Effect(func() { progress.Get(); d.panel.Get(); height(); edge.Repaint() })
 	edge.Draw(func(p *ui.Painter, r ui.Rect) {
 		const k = .55228475
 		radius := min(dockGap*progress.Peek(), height()*progress.Peek()-dockRadius)
@@ -187,7 +205,7 @@ func (d *playbackDock) dockFlares(progress *ui.Animated, height func() float32) 
 			path.CubeTo(x, y-radius*(1-k), x+dir*radius*(1-k), y, x+dir*radius, y)
 			path.LineTo(x, y).Close()
 		}
-		p.FillPath(&path, d.bg.Peek())
+		p.FillPath(&path, d.panel.Peek())
 	})
 }
 

@@ -1,6 +1,15 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	_ "embed"
+
+	"github.com/egoist/mygo/ui"
+)
+
+//go:embed MYTide.svg
+var wordmarkSVG []byte
+
+var tideWordmark = ui.MustParseSVG(wordmarkSVG)
 
 // Icons drawn on a 24-point grid, in the color of the text: transport
 // controls filled, the rest in a 1.75-point stroke.

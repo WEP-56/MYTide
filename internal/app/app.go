@@ -336,6 +336,7 @@ type app struct {
 	quitting              bool
 
 	settings    settings
+	glassRev    *ui.Signal[int]
 	settingsRev *ui.Signal[int]
 	updaterRev  *ui.Signal[int]
 	localRev    *ui.Signal[int]
@@ -411,6 +412,7 @@ func newApp() *app {
 		volumeOpen:      ui.NewSignal(false),
 		underTop:        ui.NewSignal(false),
 		underBottom:     ui.NewSignal(false),
+		glassRev:        ui.NewSignal(0),
 		settingsRev:     ui.NewSignal(0),
 		updaterRev:      ui.NewSignal(0),
 		localRev:        ui.NewSignal(0),
@@ -660,7 +662,13 @@ func Run() error {
 		a.volume.Set(a.settings.Volume)
 		a.pl.SetVolume(a.settings.Volume)
 		atLogin := runtime.GOOS == "windows" && mygo.App.WasOpenedAtLogin()
+		// MyGo can only enable a backdrop later if one was requested at creation.
+		var material mygo.Vibrancy
+		if runtime.GOOS == "windows" && !mobileShell {
+			material = mygo.VibrancyAcrylic
+		}
 		a.win = mygo.NewWindow(mygo.WindowOptions{
+			Vibrancy:      material,
 			Hidden:        atLogin,
 			Title:         mygo.App.Name(),
 			Width:         1280,
@@ -678,6 +686,9 @@ func Run() error {
 			BackgroundColor: "light-dark(#e7e3da, #151412)",
 			Content:         ui.View(a.view),
 		})
+		if material != mygo.VibrancyNone && !a.settings.WindowGlass.Enabled {
+			a.win.SetVibrancy(mygo.VibrancyNone)
+		}
 		if err := a.win.SetIcon(assets.Icon); err != nil {
 			log.Println("window icon:", err)
 		}

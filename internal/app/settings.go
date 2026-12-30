@@ -76,7 +76,8 @@ type settings struct {
 	// may ignore it.
 	Quality string `json:"quality"`
 	// Appearance is light, dark, or system to follow the system.
-	Appearance string `json:"appearance"`
+	Appearance  string      `json:"appearance"`
+	WindowGlass windowGlass `json:"windowGlass"`
 	// ProgressWave animates the entire played section, using live spectrum levels.
 	ProgressWave bool `json:"progressWave"`
 	// LyricsStage shows lyrics on the stage, Folia's style, in Now
@@ -126,7 +127,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Island: defaultIslandSettings(), Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048, ArtworkCacheMB: 512}
+	return settings{WindowGlass: defaultWindowGlass(), Island: defaultIslandSettings(), Language: i18n.Chinese, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, ProgressWave: true, AppIcon: "dock-and-menubar", CacheMB: 2048, ArtworkCacheMB: 512}
 }
 
 func settingsPath() (string, error) {

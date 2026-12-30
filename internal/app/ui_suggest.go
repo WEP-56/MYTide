@@ -69,6 +69,18 @@ func (a *app) searchField() {
 	field := ui.Row().Style(
 		sty.Height(32), sty.Radius(9), sty.Align(sty.Stretch),
 		sty.Dynamic(func() sty.Attr {
+			if !mobileShell {
+				fill := sty.LightDark(sty.RGBA(40, 32, 20, .045), sty.RGBA(0, 0, 0, .16))
+				rim := sty.LightDark(white.Alpha(.48), white.Alpha(.08))
+				if focused.Get() {
+					fill = sty.LightDark(white.Alpha(.42), sty.RGBA(0, 0, 0, .25))
+					rim = p.accent.Alpha(.38)
+				}
+				return sty.Of(sty.Radius(16), sty.Background(fill), sty.Shadow(
+					sty.BoxShadow{Inset: true, Y: 1.5, Blur: 4, Color: sty.LightDark(sty.RGBA(38, 28, 16, .16), sty.RGBA(0, 0, 0, .38))},
+					sty.BoxShadow{Y: 1, Blur: 2, Color: rim},
+				))
+			}
 			if focused.Get() {
 				return sty.Of(
 					sty.Background(p.bg),

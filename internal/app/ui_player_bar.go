@@ -115,7 +115,7 @@ func (a *app) playerBar(d *playbackDock) {
 	wrap.Children(func() {
 		pill := ui.Box().Key("player-pill").Style(sty.Width(width))
 		if d != nil {
-			pill.Style(sty.Height(dockHeight), sty.Background(d.bg.Get))
+			pill.Style(sty.Height(dockHeight), sty.Background(d.bar))
 		} else {
 			pill.Style(sty.Height(88), sty.Radius(30), sty.Background(p.card), sty.BorderWidth(.5), sty.BorderColor(p.hairline))
 			shadowFloat(pill, p)
